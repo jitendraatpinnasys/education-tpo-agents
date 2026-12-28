@@ -7,6 +7,7 @@ from datetime import datetime
 
 from app import db, llm
 from app.agent import main as main_agent
+from app.config import settings
 
 log = logging.getLogger("worker")
 
@@ -23,14 +24,16 @@ def run_once() -> dict:
         s.close()
 
 
-def main(every_seconds: int = 900):
+def main():
     logging.basicConfig(level=logging.INFO)
     db.init()
+    every = settings().routine_minutes
     log.info("model: %s", llm.describe())
+    log.info("routine every %d minute%s (ROUTINE_EVERY_MINUTES)", every, "s" if every != 1 else "")
     while True:
         if (out := run_once()) and any(out.values()):
             log.info("routine: %s", out)
-        time.sleep(every_seconds)
+        time.sleep(every * 60)
 
 
 if __name__ == "__main__":

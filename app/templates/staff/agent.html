@@ -24,8 +24,13 @@
     </ol>
     {% else %}
     <h2 id="nowH">Waiting for the first job mail</h2>
-    <p class="now-quiet">The agent checks the placement inbox every 15 minutes. Import the student list on the Students tab first.</p>
+    <p class="now-quiet">Import the student list on the Students tab first.</p>
     {% endif %}
+    <form data-import="run" action="/panel/run" class="inbox-now">
+      <button>Check the inbox now</button>
+      <span>Otherwise the agent looks every {{ every }} minute{{ 's' if every != 1 }}.</span>
+    </form>
+    <p id="importMsg" class="import-msg now-quiet" role="status"></p>
   </section>
 
   <section class="you" aria-labelledby="youH">
@@ -78,4 +83,5 @@
 
 <p><a href="/panel/agent">See every step the agent took</a></p>
 {{ m.test_mode() }}
+<script src="/static/staff.js" defer></script>
 {% endblock %}

@@ -62,6 +62,9 @@ class Settings(BaseSettings):
     # Shows "Play next day" on the flow page so a whole drive can be tested in minutes, with sample
     # students replying. Never turn this on with real students.
     demo_mode: bool = False
+    # How often the worker runs the routine (inbox, daily checks, staff reminders). Empty: every 15 minutes,
+    # or every minute in test mode, so a test mail is read soon after it arrives.
+    routine_every_minutes: int | None = None
     # Auto mode: the agent confirms clear jobs and approves clear lists itself, and staff are only told. Off
     # (approval mode) until a college trusts it. Staff switch it on the Agent tab; that choice is kept here.
     auto_mode: bool = False
@@ -83,10 +86,15 @@ class Settings(BaseSettings):
     fee_per_placement: int = 0  # per verified offer
     first_season_no_yearly_fee: bool = True
 
+    @property
+    def routine_minutes(self) -> int:
+        return max(1, self.routine_every_minutes or (1 if self.demo_mode else 15))
+
     @field_validator("*", mode="before")
     @classmethod
-    def _trim(cls, v):  # a space left at the end of a .env line is not part of the value
-        return v.strip() if isinstance(v, str) else v
+    def _trim(cls, v, info):  # a space left at the end of a .env line is not part of the value
+        v = v.strip() if isinstance(v, str) else v
+        return None if v == "" and info.field_name == "routine_every_minutes" else v
 
 
 @lru_cache

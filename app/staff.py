@@ -667,6 +667,7 @@ def agent(request: Request, db: Session = Depends(get_db)):
         plan=plan,
         decisions=decisions(runs, datetime.combine(now.date(), time())),
         mode=loop.auto_mode(),
+        every=settings().routine_minutes,
     )
 
 

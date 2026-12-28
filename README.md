@@ -21,7 +21,7 @@ The agent only stops for staff at two points: confirming a job, and approving wh
 
 ## How it works
 
-The **main agent** runs the routine every few minutes (`python -m app.worker`): it reads the placement
+The **main agent** runs the routine every 15 minutes, or every minute in test mode (`python -m app.worker`, `ROUTINE_EVERY_MINUTES` to change it; "Check the inbox now" on the Agent tab runs it at once): it reads the placement
 inbox, runs each approved student's daily check, and once a day lists what has waited for staff since
 yesterday and drives whose results are not uploaded.
 
@@ -114,7 +114,7 @@ pip install -e ".[dev]"
 cp .env.example .env          # set DATABASE_URL, PANEL_USER, PANEL_PASSWORD
 alembic upgrade head
 uvicorn app.main:app --reload # panel at http://localhost:8000/panel
-python -m app.worker          # the main agent's routine every 15 minutes: inbox, daily checks, staff reminders
+python -m app.worker          # the routine: inbox, daily checks, staff reminders (every 15 min; 1 min in test mode)
 ```
 
 ## Try a whole drive in minutes

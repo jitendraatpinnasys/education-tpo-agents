@@ -395,3 +395,17 @@ def test_staff_switch_the_mode_on_the_agent_tab(s):
     assert "Switch to auto mode" in client.get("/panel", headers=auth).text
     page = client.post("/panel/mode", headers=auth, data={"auto": "on"})
     assert "Auto mode" in page.text and "Ask me first again" in page.text and loop.auto_mode()["by"] == "staff"
+
+
+def test_the_routine_runs_every_minute_in_test_mode(monkeypatch):
+    settings.cache_clear()
+    monkeypatch.setenv("DEMO_MODE", "true")
+    monkeypatch.delenv("ROUTINE_EVERY_MINUTES", raising=False)
+    assert settings().routine_minutes == 1
+    monkeypatch.setenv("DEMO_MODE", "false")
+    settings.cache_clear()
+    assert settings().routine_minutes == 15
+    monkeypatch.setenv("ROUTINE_EVERY_MINUTES", "5")
+    settings.cache_clear()
+    assert settings().routine_minutes == 5
+    settings.cache_clear()

@@ -273,6 +273,8 @@ a.danger { border-color: #e3a99b; color: var(--red); }
 .live-panel h2 { font-size: 26px; line-height: 1.25; }
 .now-tag { display: flex; align-items: center; gap: 10px; color: var(--gold); font-size: 14px; font-weight: 700; }
 .now-quiet { color: #c3cae6; }
+.inbox-now { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: auto; color: #c3cae6; font-size: 14px; }
+.inbox-now button { border-color: #4a5590; background: transparent; color: #fff; }
 .now-steps { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .now-steps li { display: flex; align-items: center; gap: 10px; }
 .ns-done { color: #8fe3c4; }

@@ -1,0 +1,40 @@
+{% set KIND = {"ai": ("AI", "k-ai"), "rule": ("Rule", "k-rule"), "person": ("Person decides", "k-person"), "agent": ("Agent", "k-agent")} %}
+{% set STATUS = {"done": "Done", "waiting": "Waiting for a person", "running": "Running", "failed": "Failed"} %}
+{% set STEP = {"see": "Saw", "think": "Thought", "block": "Safety", "wait": "Person decides", "done": "Handed on"} %}
+
+{% macro kind(k) %}<span class="tag {{ KIND[k][1] }}">{{ KIND[k][0] }}</span>{% endmacro %}
+
+{% macro status(s) %}<span class="st st-{{ s }}">{{ STATUS[s] }}</span>{% endmacro %}
+
+{% macro step_label(st) %}{{ ("Called " ~ TOOLS[st.tool].name) if st.type == "call" else STEP[st.type] }}{% endmacro %}
+
+{% macro step_line(st) %}
+<div class="sp sp-{{ st.type }} lv-{{ st.level }}">
+  <time>{{ st.at[11:19] }}</time>
+  <p><b>{{ step_label(st) }}</b>{{ st.text }}{% if st.output %}<br><span class="out">→ {{ st.output }}</span>{% endif %}</p>
+</div>
+{% endmacro %}
+
+{% macro decide_buttons(r) %}
+{% if r.pending and r.pending.kind == "shortlist" %}
+<div class="actions"><a class="button go" href="/panel/review/{{ r.id }}">Review the list</a></div>
+{% else %}
+<div class="actions">
+  <form method="post" action="/panel/runs/{{ r.id }}/approve"><button class="go">Confirm</button></form>
+  <form method="post" action="/panel/runs/{{ r.id }}/decline"><button>Don’t use</button></form>
+</div>
+{% endif %}
+{% endmacro %}
+
+{% macro tool_card(t, st, hot=False) %}
+<article class="card tool{{ ' hot' if hot }}">
+  <header><div><h3>{{ t.name }}</h3><code>{{ t.id }}</code></div>{{ kind(t.kind) }}</header>
+  <p>{{ t.does }}</p>
+  <dl class="io">
+    <dt>Gets</dt><dd>{{ t.gets }}</dd>
+    <dt>Returns</dt><dd>{{ t.returns }}</dd>
+    <dt>Passes to</dt><dd>{{ t.passes_to | map("tool_name") | join(", ") or "Ends the task" }}</dd>
+  </dl>
+  {% if st %}<p class="health"><b>{{ st.calls }}</b> calls today · <b>{{ st.failed }}</b> failed</p>{% endif %}
+</article>
+{% endmacro %}

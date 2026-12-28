@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Logs{% endblock %}
+{% block main %}
+<form class="filters" method="get" role="search">
+  <input type="search" name="q" value="{{ q }}" placeholder="Search a student, tool or word" aria-label="Search logs">
+  <select name="level" aria-label="Level">
+    {% for l in ["", "ok", "info", "warn", "error"] %}<option value="{{ l }}" {{ 'selected' if l == level }}>{{ l or "All levels" }}</option>{% endfor %}
+  </select>
+  <select name="tool" aria-label="Tool">
+    <option value="">All tools</option>
+    {% for t in TOOLS.values() %}<option value="{{ t.id }}" {{ 'selected' if t.id == tool }}>{{ t.name }}</option>{% endfor %}
+  </select>
+  <button>Search</button>
+</form>
+<div class="card scroll">
+  <table>
+    <thead><tr><th>Time</th><th>Run</th><th>Student</th><th>Tool</th><th>Level</th><th>What happened</th></tr></thead>
+    <tbody>
+      {% for x in rows %}
+      <tr><td class="num">{{ x.at[5:10] }} {{ x.at[11:19] }}</td><td class="num"><a href="/panel?run={{ x.run }}">R{{ x.run }}</a></td><td>{{ x.who }}</td><td>{{ TOOLS[x.tool].name }}</td><td class="lv-{{ x.level }}"><b>{{ x.level }}</b></td><td>{{ x.text }}{% if x.output %} → {{ x.output }}{% endif %}</td></tr>
+      {% else %}<tr><td colspan="6" class="muted">No log lines match.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

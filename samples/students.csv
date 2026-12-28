@@ -1,0 +1,13 @@
+roll,name,branch,grad_year,cgpa,active_backlogs,language,phone,consent,mentor_name,mentor_phone,resume_text
+P2027001,Priya Sharma,CSE,2027,8.1,0,Hinglish,+919900000001,yes,Prof. S. Bansal,+919900000091,"Priya Sharma. B.Tech CSE. Skills: Java, SQL, Data Structures. Project: library system in Java with MySQL (SQL queries)."
+P2027002,Arjun Meena,CSE,2027,7.2,0,Hindi,+919900000002,yes,Dr. R. K. Mathur,+919900000090,"Arjun Meena. B.Tech CSE. Skills: Python, Machine Learning. Project: price prediction in Python."
+P2027003,Neha Gupta,IT,2027,6.9,0,English,+919900000003,yes,Prof. S. Bansal,+919900000091,"Neha Gupta. B.Tech IT. Skills: Java, SQL, Data Structures. Project: library system in Java with MySQL (SQL queries)."
+P2027004,Kabir Singh,CSE,2027,6.4,1,Hinglish,+919900000004,yes,Dr. R. K. Mathur,+919900000090,"Kabir Singh. B.Tech CSE. Skills: HTML, CSS, JavaScript. Built a college fest website."
+P2027005,Sneha Jain,IT,2027,7.8,0,English,+919900000005,yes,Prof. S. Bansal,+919900000091,"Sneha Jain. B.Tech IT. Skills: HTML, CSS, JavaScript. Built a college fest website."
+P2027006,Rahul Verma,ECE,2027,7.5,0,Hinglish,+919900000006,yes,Dr. R. K. Mathur,+919900000090,"Rahul Verma. B.Tech ECE. Skills: Python, Machine Learning. Project: price prediction in Python."
+P2027007,Pooja Choudhary,CSE,2027,,0,Hindi,+919900000007,yes,Prof. S. Bansal,+919900000091,"Pooja Choudhary. B.Tech CSE. Skills: Java, SQL, Data Structures. Project: library system in Java with MySQL (SQL queries)."
+P2027008,Aman Yadav,IT,2027,6.1,0,Hinglish,+919900000008,yes,Dr. R. K. Mathur,+919900000090,"Aman Yadav. B.Tech IT. Skills: Java, SQL, Data Structures. Project: library system in Java with MySQL (SQL queries)."
+P2027009,Riya Agarwal,CSE,2027,8.6,,English,+919900000009,yes,Prof. S. Bansal,+919900000091,"Riya Agarwal. B.Tech CSE. Skills: Python, Machine Learning. Project: price prediction in Python."
+P2027010,Vikram Rathore,ME,2027,7.0,0,Hindi,+919900000010,yes,Dr. R. K. Mathur,+919900000090,"Vikram Rathore. B.Tech ME. Skills: AutoCAD, MATLAB. Internship at a design firm."
+P2027011,Simran Kaur,CSE,2027,7.4,0,English,+919900000011,yes,Prof. S. Bansal,+919900000091,"Simran Kaur. B.Tech CSE. Skills: Java, SQL, Data Structures. Project: library system in Java with MySQL (SQL queries)."
+P2027012,Deepak Saini,IT,2027,6.7,0,Hinglish,+919900000012,no,Dr. R. K. Mathur,+919900000090,"Deepak Saini. B.Tech IT. Skills: HTML, CSS, JavaScript. Built a college fest website."

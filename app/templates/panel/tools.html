@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% import "macros.html" as m with context %}
+{% block title %}Tools{% endblock %}
+{% block main %}
+<p class="muted lead">Every tool the agent can use. Rules are plain code and give the same answer every time; AI is used only to read text and to write messages; a person decides wherever a company, a list or an offer is involved.</p>
+<div class="grid">
+  {% for t in TOOLS.values() %}{{ m.tool_card(t, stats.tools[t.id]) }}{% endfor %}
+</div>
+{% endblock %}

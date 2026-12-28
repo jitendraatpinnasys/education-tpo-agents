@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% import "macros.html" as m with context %}
+{% block title %}Flow{% endblock %}
+{% block main %}
+<section class="card importer">
+  <div>
+    <h2>Give the agent something to work on</h2>
+    <nav class="filters" aria-label="What to import">
+      {% for k, label in [("students", "Student list"), ("job", "Job description"), ("outcomes", "Drive results"), ("audit", "Free readiness audit")] %}
+      <button type="button" class="chip{{ ' on' if loop.first }}" data-show="{{ k }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ label }}</button>
+      {% endfor %}
+    </nav>
+  </div>
+  <form class="import-form" data-import="students" action="/panel/import/students">
+    <p class="muted">CSV: roll, name, branch, grad_year, cgpa, active_backlogs, language, phone, consent, mentor_name, mentor_phone, resume_text. Empty CGPA or backlogs stay “unknown”.</p>
+    <label>Student list <input type="file" name="file" accept=".csv" required></label>
+    <button class="go">Import students</button>
+  </form>
+  <form class="import-form" data-import="job" action="/panel/import/job" hidden>
+    <p class="muted">Paste the company’s job description. The agent reads the criteria; you confirm them before anyone is matched.</p>
+    <label class="wide">Job description <textarea name="text" rows="5" required></textarea></label>
+    <label>Company <input name="company" placeholder="If the text does not say"></label>
+    <label>Role <input name="role"></label>
+    <label>Apply by <input type="date" name="deadline"></label>
+    <label>Drive date <input type="date" name="drive_date"></label>
+    <label>Venue <input name="venue"></label>
+    <button class="go">Read the job</button>
+  </form>
+  <form class="import-form" data-import="outcomes" action="/panel/import/outcomes" hidden>
+    <p class="muted">CSV: roll, outcome (attended, absent, shortlisted, rejected, selected, offer), feedback, offer_letter. An offer counts as a placement only with an offer letter.</p>
+    <label>Drive <select name="job_id" required>{% for j in jobs %}<option value="{{ j.id }}">{{ j.company }}, {{ j.role }}</option>{% else %}<option value="">No confirmed drives yet</option>{% endfor %}</select></label>
+    <label>Results file <input type="file" name="file" accept=".csv" required></label>
+    <button class="go">Record results</button>
+  </form>
+  <form class="import-form" data-import="audit" action="/panel/import/audit" hidden>
+    <p class="muted">Same CSV as the student list, from a college that has not signed up yet. It is checked against past drives; nothing is saved and nobody is messaged.</p>
+    <label>Student list <input type="file" name="file" accept=".csv" required></label>
+    <button class="go">Run the audit</button>
+  </form>
+  <p id="importMsg" class="import-msg" role="status"></p>
+  {% if demo_mode() %}
+  <div class="demo-box">
+    <p><b>Test mode.</b> Days pass in seconds and sample students reply, so you can watch a whole drive. Never use with real students.</p>
+    <div class="actions"><button type="button" data-demo="load">Load sample data</button><button type="button" class="go" data-demo="day">Play next day</button></div>
+  </div>
+  {% endif %}
+</section>
+
+<section class="live-flow">
+  <div class="card stage">
+    <div class="player">
+      <button type="button" id="pauseB">Pause</button>
+      <button type="button" id="nextB">Next step</button>
+      <label>Speed <select id="speed"><option value="1.8">Slow</option><option value="1" selected>Normal</option><option value="0.5">Fast</option></select></label>
+      <span class="muted small" id="qCount">Up to date</span>
+    </div>
+    <div class="narrator" aria-live="polite">
+      <span class="when" id="nWho">Waiting</span>
+      <p id="nSay">The agent is idle. Import a student list or a job description, and its work plays here.</p>
+    </div>
+    <div class="board"><svg id="flowSvg" viewBox="0 30 1240 700" role="img" aria-label="The agent's tools and how results pass between them"></svg></div>
+    <p class="muted small">Gold box: the tool working now. The gold label carries its result to the next tool. Dashed boxes: a person decides.</p>
+  </div>
+  <aside class="card now" aria-live="polite">
+    <p class="lbl">Now working</p>
+    <h2 id="tName">Nothing yet</h2>
+    <p id="tKind"></p>
+    <p id="tDoes" class="muted"></p>
+    <dl class="io">
+      <dt>Got</dt><dd id="tGot">–</dd>
+      <dt>Did</dt><dd id="tGave">–</dd>
+      <dt>Next</dt><dd id="tNext">–</dd>
+    </dl>
+    <div id="tWait"></div>
+  </aside>
+</section>
+<section class="tasks" aria-labelledby="tasksTitle">
+  <h2 id="tasksTitle">The agent’s tasks, by kind</h2>
+  <p class="muted">How many of each kind the agent did today, and its latest three. The group glows while the agent is doing that kind of task.</p>
+  <div class="grid task-grid" id="groups"></div>
+</section>
+<template id="decideTpl">{{ m.decide_buttons({"id": "__RUN__"}) }}</template>
+<template id="reviewTpl">{{ m.decide_buttons({"id": "__RUN__", "pending": {"kind": "shortlist"}}) }}</template>
+<script type="application/json" id="toolDefs">{{ tool_defs() | tojson }}</script>
+<script src="/static/flow.js" defer></script>
+{% endblock %}

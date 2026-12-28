@@ -1,0 +1,19 @@
+# Runs on every commit: lint and format Python, refuse duplicate CSS rules and copy-pasted code.
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.8.4
+    hooks:
+      - id: ruff
+      - id: ruff-format
+  - repo: local
+    hooks:
+      - id: stylelint
+        name: stylelint (no duplicate selectors or properties)
+        entry: npx --yes stylelint@16 --config .stylelintrc.json
+        language: system
+        files: \.css$
+      - id: jscpd
+        name: jscpd (no copy-pasted code)
+        entry: npx --yes jscpd@4 --config .jscpd.json app
+        language: system
+        pass_filenames: false

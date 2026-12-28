@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Report{% endblock %}
+{% block main %}
+<p class="muted lead">Counted from saved records only. An offer counts as a placement only when staff have recorded its offer letter; the same count is used for the fee.</p>
+<div class="card scroll">
+  <table>
+    <thead><tr><th>Drive</th><th>Date</th><th>Eligible</th><th>Approved</th><th>Invited</th><th>Registered</th><th>Attended</th><th>Selected</th><th>Verified offers</th></tr></thead>
+    <tbody>
+      {% for r in report.drives %}
+      <tr><td>{{ r.job }}</td><td class="num">{{ r.drive_date or "–" }}</td>{% for k in ["eligible", "approved", "invited", "registered", "attended", "selected", "verified"] %}<td class="num">{{ r[k] }}</td>{% endfor %}</tr>
+      {% else %}<tr><td colspan="9" class="muted">No confirmed drives yet.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+<dl class="card stats report-total">
+  <div><dt>students</dt><dd>{{ report.total.students }}</dd></div>
+  <div><dt>verified offers</dt><dd>{{ report.total.verified }}</dd></div>
+  <div><dt>fee due</dt><dd>{% if fees.fee_per_placement or fees.fee_per_student %}₹{{ "{:,}".format(report.total.fee) }}{% else %}not set{% endif %}</dd></div>
+</dl>
+<p class="muted small">Fees come from the settings (FEE_PER_STUDENT, FEE_PER_PLACEMENT){% if fees.first_season_no_yearly_fee %}; first season: no yearly fee{% endif %}. Download the same numbers as JSON at /api/report.</p>
+{% endblock %}

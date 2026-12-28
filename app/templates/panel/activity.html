@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% import "macros.html" as m with context %}
+{% block title %}Agent activity{% endblock %}
+{% block main %}
+<nav class="filters" aria-label="Filter runs">
+  {% for s, label in [("", "All"), ("waiting", "Waiting for a person"), ("done", "Done"), ("failed", "Failed")] %}
+  <a href="/panel/activity{{ '?status=' ~ s if s }}" class="chip{{ ' on' if (status or '') == s }}">{{ label }}</a>
+  {% endfor %}
+</nav>
+<div class="runs">
+  {% for r in shown %}
+  <details class="card run" id="run-{{ r.id }}" {{ 'open' if r.status == 'waiting' }}>
+    <summary>
+      <b>R{{ r.id }}</b>
+      <span><b>{{ who(r) }}</b><br><span class="muted">{{ r.trigger }}</span></span>
+      <span class="muted path">{{ r.steps | selectattr("type", "equalto", "call") | map(attribute="tool") | map("tool_name") | join(" → ") }}</span>
+      <span>{% if r.steps | selectattr("type", "equalto", "block") | list %}<span class="st st-failed">Blocked instruction</span> {% endif %}{{ m.status(r.status) }}</span>
+    </summary>
+    <div class="steps">
+      {% for st in r.steps %}{{ m.step_line(st) }}{% endfor %}
+      {% if r.status == "waiting" %}{{ m.decide_buttons(r) }}{% endif %}
+    </div>
+  </details>
+  {% else %}<p class="muted">No runs match.</p>{% endfor %}
+</div>
+{% endblock %}

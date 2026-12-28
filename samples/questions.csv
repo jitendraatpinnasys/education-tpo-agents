@@ -1,0 +1,15 @@
+skill,kind,text,options,answer
+Aptitude,mcq,A train covers 120 km in 2 hours. Its speed?,A 40 km/h|B 60 km/h|C 80 km/h|D 120 km/h,B
+Aptitude,mcq,"Next in the series 2, 6, 12, 20, ?",A 28|B 30|C 32|D 24,B
+Aptitude,mcq,20% of 250 is,A 25|B 40|C 50|D 60,C
+Aptitude,mcq,"If 5 pens cost ₹60, 8 pens cost",A ₹80|B ₹96|C ₹100|D ₹108,B
+SQL,mcq,Which clause filters groups?,A WHERE|B HAVING|C ORDER BY|D LIMIT,B
+SQL,mcq,Which join keeps all rows of the left table?,A INNER|B LEFT|C CROSS|D SELF,B
+SQL,mcq,COUNT(*) counts,A non-null values|B all rows|C distinct rows|D columns,B
+Java,mcq,Which keyword makes a class not inheritable?,A static|B final|C private|D const,B
+Java,mcq,Default value of an int field?,A null|B 0|C 1|D undefined,B
+Python,mcq,"len([1, 2, 3]) returns",A 2|B 3|C 4|D error,B
+Data Structures,mcq,Which structure is FIFO?,A Stack|B Queue|C Tree|D Graph,B
+Data Structures,mcq,Binary search needs the list to be,A sorted|B short|C linked|D unique,A
+Communication,interview,"Tell me about a project you are proud of, and what you did in it.",,
+SQL,interview,How would you find the second highest salary in a table?,,

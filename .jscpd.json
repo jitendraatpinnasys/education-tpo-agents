@@ -1,0 +1,8 @@
+{
+  "threshold": 0,
+  "minLines": 6,
+  "minTokens": 60,
+  "reporters": ["console"],
+  "ignore": ["**/migrations/**", "**/tests/**", "**/node_modules/**", "app/demo.py"],
+  "format": ["python", "css", "javascript", "markup"]
+}

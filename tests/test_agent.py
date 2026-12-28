@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from app import db, demo
-from app.agent import loop
+from app.agent import intel, loop
 from app.agent import main as main_agent
 from app.agent.registry import TOOLS
 from app.config import settings
@@ -19,10 +19,15 @@ START = datetime.combine(datetime.now().date() - timedelta(days=12), time(10))
 @pytest.fixture
 def s(monkeypatch, tmp_path):
     monkeypatch.setenv("LLM_API_KEY", "")
+    monkeypatch.setenv("LLM_PROVIDER", "anthropic")
+    for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_MODEL", "OPEN_WEBUI_API_KEY"):
+        monkeypatch.setenv(name, "")
+    intel._judged.clear()
     monkeypatch.setenv("WHATSAPP_MODE", "sandbox")
     monkeypatch.setenv("PANEL_USER", "staff")
     monkeypatch.setenv("PANEL_PASSWORD", "pw")
     monkeypatch.setenv("DEMO_MODE", "true")
+    monkeypatch.setenv("MAIL_MODE", "folder")  # never the real inbox of whoever runs the tests
     monkeypatch.setenv("MAIL_FOLDER", str(tmp_path / "inbox"))
     settings.cache_clear()
     engine = db.init(f"sqlite:///{tmp_path}/t.db")

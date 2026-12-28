@@ -5,7 +5,7 @@ import logging
 import time
 from datetime import datetime
 
-from app import db
+from app import db, llm
 from app.agent import main as main_agent
 
 log = logging.getLogger("worker")
@@ -26,6 +26,7 @@ def run_once() -> dict:
 def main(every_seconds: int = 900):
     logging.basicConfig(level=logging.INFO)
     db.init()
+    log.info("model: %s", llm.describe())
     while True:
         if (out := run_once()) and any(out.values()):
             log.info("routine: %s", out)

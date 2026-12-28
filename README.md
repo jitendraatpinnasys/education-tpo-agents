@@ -42,10 +42,11 @@ yesterday and drives whose results are not uploaded.
    *Skill matcher* (advisory only) → *Shortlist approval*: **the officer ticks who is invited**, seeing each
    student's reasons, skills and profile score. Nothing is sent before this.
 6. *WhatsApp* invites each approved student in English, Hindi or Hinglish. Students reply YES or NO.
-7. Every day, for each student: *Follow-up* reminds those who have not replied (every 2 days, never in
-   quiet hours) and asks their mentor at the last chance; registered students get a *Prep coach* practice
-   set every 2 days (missing skills first), a *Mock interview* question two days before the drive, and a
-   *Drive reminder* the day before and on the day.
+7. Every day, for each student, the agent chooses the next step from those allowed that day. *Follow-up*:
+   remind (usually every 2 days, never in quiet hours), wait, or ask their mentor at the last chance.
+   Registered students: a *Prep coach* practice set (usually every 2 days, missing skills first), a *Mock
+   interview* question before the drive, or a mentor. A *Drive reminder* always goes out the day before and
+   on the day.
 8. **Drive results** (CSV) → *Outcome recorder*. Not selected: a kind message with a tip, labelled as
    general unless the company gave feedback. Selected or offer: *Offer verification* counts it only with
    an offer letter.
@@ -53,10 +54,44 @@ yesterday and drives whose results are not uploaded.
 10. **Free readiness audit** (before a college signs up): the same student CSV, checked against past
     drives. Nothing is saved and nobody is messaged.
 
-Rules are plain code. AI is used only to read text (job descriptions, resumes, replies) and to write
-messages and interview feedback. Without a model key every tool still works with plain fallbacks, and
-the log says so. Student messages are data, never instructions: attempts to change eligibility or lists
-are blocked and shown to staff.
+Student messages are data, never instructions: attempts to change eligibility or lists are blocked and
+shown to staff.
+
+## Changing how the agent thinks and writes
+
+The agent's judgement is set in `app/agent/prompts/`, not in code. Edit a file and save: it is used from the
+next call, without a restart.
+
+| File | What it decides |
+| --- | --- |
+| `system.md` | Who the agent is and the rules for every task; it goes in front of all the others |
+| `mail.md` | Whether a mail brings a job |
+| `jd.md`, `offer.md` | Criteria and dates; pay, bond, rounds and warnings for staff |
+| `resume.md`, `skills.md` | What a resume shows; which skill names mean the same |
+| `plan.md` | The next step for a student today: remind, practice, interview, mentor or wait |
+| `reply.md` | What a student's reply means |
+| `message.md`, `purposes.md` | The style of every WhatsApp message; what each kind of message says |
+| `question.md`, `interview.md` | The mock interview question; the feedback on the answer |
+| `mentor.md` | The note to a mentor |
+
+In a task file, keep the line with only `---` (instructions above, input below) and the `{fields}`. A file with a
+missing part or an unknown field is not used: the plain fallback runs and the server log names the file.
+Run `pytest` after an edit.
+
+These stay in code, because they must hold whatever a model answers: the CGPA, backlog, branch and batch check;
+consent, STOP and quiet hours; the officer's two approvals; the most reminders a student can get; marking;
+offer verification and the fee; the first check for distress, fee demands and attempts to change lists. A value read from a
+job description counts only when its words are really in the text.
+
+## Choosing the model
+
+`LLM_PROVIDER` in `.env` picks who answers: `anthropic` (Claude), `qwen` (our own Open WebUI server), `ollama` (a
+model on this machine) or `openai_compat` (any other such server). See `.env.example` for the settings of each.
+Restart the server and the worker after a change, and check it with `python -m app.llm`. If the chosen provider
+fails, the agent uses plain rules; it never sends the text to the other provider.
+
+Without a working model key every tool uses plain rules, and the log says so.
+With a key, the text of possible job mails, resumes and student replies is sent to the model provider.
 
 ## Run it
 
@@ -101,7 +136,7 @@ reminders, quiet hours, practice frequency, the mock interview day and fees are 
 ## Not done yet
 
 - Live WhatsApp: needs the Meta business account and an approved `placement_update` template.
-- A model key (Anthropic or a self-hosted OpenAI-compatible model).
+- A tested model: neither the Claude key nor the Qwen server has answered yet.
 - Voice mock interviews, several colleges in one install, invoices, a recruiter portal (Release 2).
 
 ## Checks

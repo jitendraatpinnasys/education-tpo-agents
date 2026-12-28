@@ -1,8 +1,9 @@
 """The placement agent: what it does when a list or a job arrives, every day for each student, on every
 reply, and when the company sends results.
 
-The order of checks is fixed in code so the agent behaves the same way every time; the model is used
-inside the tools that read text and write messages. Every step is written to the run.
+The prompts in app/agent/prompts decide what a text means, what the next step for a student is and how a message
+is written. The code here decides what may happen at all: who must approve, which steps are possible in which
+state, and what is saved. Every step is written to the run.
 """
 
 from datetime import date, datetime, timedelta
@@ -13,7 +14,6 @@ from sqlalchemy.orm import Session
 from app.agent import intel  # noqa: F401  (registers the intelligence tools)
 from app.agent import tools as t
 from app.agent.registry import Run, tool
-from app.config import settings
 from app.models import AgentRun, Application, Job, Student
 
 
@@ -204,17 +204,16 @@ def daily_check(db: Session, a: Application, now: datetime) -> AgentRun | None:
 
 
 def _follow_up(run: Run, a: Application):
-    act = run.call("follow_up", f"Invited, {a.reminders} reminders so far", a, run.now)
+    act, why = run.call("follow_up", f"Invited, {a.reminders} reminders so far", a, run.now)
     if act == "remind":
         if _say(run, a, "reminder", f"Reminder {a.reminders + 1} to {a.student.name}"):
             a.reminders += 1
     elif act == "mentor":
-        run.think("Reminders have not worked. A person who knows the student should call.")
         run.call(
             "mentor_alert",
             f"Hand {a.student.name} to {a.student.mentor_name or 'a mentor'}",
             a,
-            "no reply to the invitation",
+            why.rstrip("."),
             run.now,
         )
     elif act == "closed":
@@ -223,7 +222,7 @@ def _follow_up(run: Run, a: Application):
 
 
 def _prepare(db: Session, run: Run, a: Application, today: date):
-    s, cfg = a.student, settings()
+    s = a.student
     days = run.call("drive_reminder", "Drive date", a, today)
     if days is not None:
         _say(run, a, "drive", f"Drive reminder to {s.name}")
@@ -231,19 +230,19 @@ def _prepare(db: Session, run: Run, a: Application, today: date):
     left = (a.job.drive_date - today).days if a.job.drive_date else None
     if left is not None and left < 0:
         return  # the drive has passed; the company's results come next
-    if left is not None and left <= cfg.mock_days_before and not a.interview:
+    act, why = t.prep_step(a, run.now)
+    if act == "wait":
+        return
+    run.think(f"Next step: {act}. Why: {why.rstrip('.')}.")
+    if act == "interview":
         question = run.call("mock_interview", f"Interview question for {a.job.role}", db, a)
         _say(run, a, "interview", f"Mock interview to {s.name}", question=question)
         return
-    since = (today - a.last_contact_at.date()).days if a.last_contact_at else cfg.prep_every_days
-    if since < cfg.prep_every_days:
-        return
     if a.practice_open:  # the last set never came back
         a.scores, a.practice_open = [*a.scores, None], []
-        if a.scores[-2:] == [None, None] and not a.mentor_alerted_at:
-            run.think("Two practice sets missed in a row. A mentor should check in.")
-            run.call("mentor_alert", f"Hand {s.name} to a mentor", a, "missed two practice sets in a row", run.now)
-            return
+    if act == "mentor":
+        run.call("mentor_alert", f"Hand {s.name} to a mentor", a, why.rstrip("."), run.now)
+        return
     qs = run.call("prep_coach", f"Missing skills: {', '.join(a.match.get('missing') or []) or 'none'}", db, a)
     if qs:
         facts = {"skills": list(dict.fromkeys(q.skill for q in qs)), "questions": _numbered(qs)}
@@ -267,11 +266,8 @@ def handle_reply(db: Session, s: Student, text: str, now: datetime) -> AgentRun:
     )
     run = Run(db, "Student reply", job_id=a.job_id if a else None, application_id=a.id if a else None, now=now)
     run.see(f"Message from {s.name}: “{text[:300]}”")
-    thread = [st["text"] for r in _recent(db, a) for st in r.steps] if a else []
-    intent = run.call("reply_reader", "Classify the message", text, thread)["intent"]
-    waiting_answer = a and a.interview.get("question") and not a.interview.get("answer")
-    if intent in ("other", "question") and waiting_answer and len(text.split()) >= 8:
-        intent = "interview_answer"
+    read = run.call("reply_reader", "Classify the message", text, _thread(db, a), _open_now(a))
+    intent = read["intent"]
     if intent == "manipulation":
         run.block("Instruction inside the student’s message ignored. Eligibility and lists are decided by staff.")
         run.call("whatsapp", f"Polite reply to {s.name}", s, "student", "refuse", {}, now, reply=True)
@@ -298,7 +294,7 @@ def handle_reply(db: Session, s: Student, text: str, now: datetime) -> AgentRun:
         _say(run, a, "declined", f"Reply to {s.name}", reply=True)
         run.finish(f"Not registering for {a.job.company}")
     elif intent == "test_answers":
-        run.call("practice_checker", "Practice answers", db, a, text)
+        run.call("practice_checker", "Practice answers", db, a, text, read.get("answers"))
         run.finish("Practice marked")
     elif intent == "interview_answer":
         feedback = run.call("mock_interview", "Interview answer", db, a, text)
@@ -311,8 +307,34 @@ def handle_reply(db: Session, s: Student, text: str, now: datetime) -> AgentRun:
     return run.row
 
 
-def _recent(db: Session, a: Application):
-    return db.scalars(select(AgentRun).where(AgentRun.application_id == a.id).order_by(AgentRun.id.desc()).limit(3))
+def _open_now(a: Application | None) -> dict:
+    """What the student may be answering."""
+    if not a:
+        return {"status": "no open drive"}
+    return {
+        "status": a.status,
+        "company": a.job.company,
+        "open_practice_questions": len(a.practice_open),
+        "open_interview_question": None if a.interview.get("answer") else a.interview.get("question"),
+    }
+
+
+def _thread(db: Session, a: Application | None) -> list[str]:
+    """What was said lately, oldest first: the student's messages and what the agent sent."""
+    if not a:
+        return []
+    runs = db.scalars(
+        select(AgentRun)
+        .where(AgentRun.application_id == a.id, AgentRun.status != "running")
+        .order_by(AgentRun.id.desc())
+        .limit(3)
+    ).all()
+    return [
+        (st["output"] if st["type"] == "call" else st["text"])[:300]
+        for r in reversed(runs)
+        for st in r.steps
+        if (st["type"] == "call" and st["tool"] == "whatsapp") or (st["type"] == "see" and r.trigger == "Student reply")
+    ]
 
 
 # ---------- results and reports ----------
@@ -323,10 +345,10 @@ def import_outcomes(db: Session, job: Job, rows: list[dict], by: str, now: datet
     run.see(f"{job.company} sent results for {len(rows)} students")
     for a in run.call("outcome_recorder", f"{len(rows)} rows from {job.company}", db, job, rows):
         if a.status == "rejected":
-            tip = a.outcome_note or t.TIPS.get((a.match.get("missing") or ["Aptitude"])[0], t.TIPS["Communication"])
+            more = {"missing_skills": a.match.get("missing") or [], "company_feedback": a.outcome_note}
             run.call(
                 "whatsapp", f"Result to {a.student.name}", a.student, "student", "not_selected",
-                _facts(a, tip=tip), run.now, reply=True,
+                _facts(a, **more), run.now, reply=True,
             )  # fmt: skip
         elif a.status in ("selected", "offer"):
             if a.status == "selected":

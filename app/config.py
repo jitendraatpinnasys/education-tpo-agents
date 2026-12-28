@@ -1,7 +1,9 @@
 """Settings, read once from the environment (or a .env file)."""
 
 from functools import lru_cache
+from typing import Literal
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -16,12 +18,27 @@ class Settings(BaseSettings):
     panel_user: str = ""
     panel_password: str = ""
 
-    # Model used for reading and writing. Leave the key empty to run without a model:
-    # the agent then uses its plain fallbacks and says so in every log line.
-    llm_provider: str = "anthropic"  # anthropic | openai_compat
+    # Model used for reading and writing. LLM_PROVIDER picks one; the settings of the others may stay filled in.
+    # Without a working model the agent uses its plain fallbacks and says so in every log line.
+    llm_provider: Literal["anthropic", "qwen", "ollama", "openai_compat"] = "anthropic"
+    llm_timeout_seconds: int = 60  # a model on a machine without a graphics card may need more
+
+    # anthropic. The older names LLM_API_KEY and LLM_MODEL still work.
+    anthropic_api_key: str = ""
+    anthropic_model: str = ""
     llm_api_key: str = ""
     llm_model: str = "claude-haiku-5-5"
-    llm_base_url: str = ""  # only for openai_compat, e.g. an Open WebUI or vLLM server
+
+    # qwen: a self-hosted model behind Open WebUI. ollama: a model on this machine, no key needed.
+    open_webui_base_url: str = ""
+    open_webui_api_key: str = ""
+    ollama_base_url: str = "http://localhost:11434"
+    llm_primary_model: str = "qwen-fast"
+    llm_fallback_model: str = ""  # tried when the primary model fails
+    llm_grading_model: str = ""  # feedback on interview answers; empty = the primary model
+
+    # openai_compat: any other server of this kind, with LLM_API_KEY and LLM_MODEL.
+    llm_base_url: str = ""
 
     # WhatsApp Cloud API. "sandbox" sends nothing and only logs.
     whatsapp_mode: str = "sandbox"  # sandbox | live
@@ -61,6 +78,11 @@ class Settings(BaseSettings):
     fee_per_student: int = 0  # per final-year student per year
     fee_per_placement: int = 0  # per verified offer
     first_season_no_yearly_fee: bool = True
+
+    @field_validator("*", mode="before")
+    @classmethod
+    def _trim(cls, v):  # a space left at the end of a .env line is not part of the value
+        return v.strip() if isinstance(v, str) else v
 
 
 @lru_cache

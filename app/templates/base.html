@@ -3,27 +3,38 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{% block title %}Agent panel{% endblock %} · Placement agent</title>
+<title>{% block title %}Today{% endblock %} · Placement Cell</title>
 <link rel="stylesheet" href="/static/panel.css">
 </head>
 <body>
+{% set section = {"flow": "agent", "tools": "agent", "activity": "agent", "logs": "agent", "drive": "drives", "student": "students", "job": "mails"}.get(view, view) %}
 <header class="top">
   <div class="bar">
-    <div class="brand"><h1>Agent panel</h1><span class="pill">Placement agent</span><span class="pill live"><i class="dot"></i>Live</span></div>
-    <dl class="stats">
-      <div><dt>runs today</dt><dd data-stat="runs">{{ stats.runs }}</dd></div>
-      <div><dt>tool calls</dt><dd data-stat="calls">{{ stats.calls }}</dd></div>
-      <div class="warn"><dt>waiting for a person</dt><dd data-stat="waiting">{{ stats.waiting }}</dd></div>
-      <div class="bad"><dt>failed sends</dt><dd data-stat="failed">{{ stats.failed }}</dd></div>
-      <div class="warn"><dt>blocked instructions</dt><dd data-stat="blocked">{{ stats.blocked }}</dd></div>
-    </dl>
+    <p class="brand">Placement Cell</p>
+    <nav class="tabs" aria-label="Main">
+      {% for key, label, href in [("today", "Today", "/panel"), ("drives", "Drives", "/panel/drives"), ("students", "Students", "/panel/students"), ("mails", "Job mails", "/panel/mails"), ("report", "Reports", "/panel/report"), ("agent", "Agent details", "/panel/agent")] %}
+      <a href="{{ href }}" class="{{ 'on' if section == key }}"{% if section == key %} aria-current="page"{% endif %}>{{ label }}</a>
+      {% endfor %}
+    </nav>
+    <p class="agent-on"><i class="dot" aria-hidden="true"></i>{{ agent_status() }}</p>
   </div>
-  <nav class="tabs" aria-label="Panel views">
-    {% for v, label in [("flow", "Flow"), ("report", "Report"), ("tools", "Tools"), ("activity", "Agent activity"), ("logs", "Logs")] %}
-    <a href="/panel{{ '' if v == 'flow' else '/' ~ v }}" class="{{ 'on' if view == v }}">{{ label }}</a>
+</header>
+{% if section == "agent" %}
+<div class="subbar">
+  <nav class="filters" aria-label="Agent details">
+    {% for v, label, href in [("flow", "Live flow", "/panel/agent"), ("activity", "Activity", "/panel/agent/activity"), ("tools", "Tools", "/panel/agent/tools"), ("logs", "Logs", "/panel/agent/logs")] %}
+    <a href="{{ href }}" class="chip{{ ' on' if view == v }}">{{ label }}</a>
     {% endfor %}
   </nav>
-</header>
+  <dl class="stats">
+    <div><dt>runs today</dt><dd data-stat="runs">{{ stats.runs }}</dd></div>
+    <div><dt>tool calls</dt><dd data-stat="calls">{{ stats.calls }}</dd></div>
+    <div class="warn"><dt>waiting for a person</dt><dd data-stat="waiting">{{ stats.waiting }}</dd></div>
+    <div class="bad"><dt>failed sends</dt><dd data-stat="failed">{{ stats.failed }}</dd></div>
+    <div class="warn"><dt>blocked instructions</dt><dd data-stat="blocked">{{ stats.blocked }}</dd></div>
+  </dl>
+</div>
+{% endif %}
 <main id="live">{% block main %}{% endblock %}</main>
 <script src="/static/panel.js" defer></script>
 </body>

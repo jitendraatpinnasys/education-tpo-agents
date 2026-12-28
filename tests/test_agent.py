@@ -197,9 +197,20 @@ def test_test_mode_plays_a_whole_drive(s):
 def test_panel_pages_and_imports(s):
     c = TestClient(__import__("app.main", fromlist=["app"]).app)
     auth = {"Authorization": "Basic " + base64.b64encode(b"staff:pw").decode()}
-    assert c.get("/panel", headers=auth).status_code == 200
+    today = c.get("/panel", headers=auth)
+    assert today.status_code == 200 and "Possible fake job" in today.text and "Check the Nova Softech" in today.text
     assert c.get("/panel").status_code == 401
-    for path in ("/panel/report", "/panel/tools", "/panel/activity", "/panel/logs", "/panel/feed"):
+    for path in (
+        "/panel/mails",
+        "/panel/drives",
+        "/panel/students",
+        "/panel/report",
+        "/panel/agent",
+        "/panel/agent/tools",
+        "/panel/agent/activity",
+        "/panel/agent/logs",
+        "/panel/feed",
+    ):
         assert c.get(path, headers=auth).status_code == 200, path
     bad = c.post(
         "/panel/import/students", headers=auth, files={"file": ("x.csv", "roll,name\n1,A\n", "text/csv")}
@@ -210,8 +221,29 @@ def test_panel_pages_and_imports(s):
     ).json()
     assert jd["ok"]
     assert s.scalar(select(Job).order_by(Job.id.desc())).company == "Typed Co"
-    review = c.get(f"/panel/review/{waiting(s).id}", headers=auth)
-    assert "Confirm the job" in review.text and "4.5 LPA" in review.text  # what was read, before confirming
+    nova = waiting(s).job
+    check = c.get(f"/panel/jobs/{nova.id}", headers=auth)
+    assert "Confirm and find students" in check.text and "4.5 LPA" in check.text
+    c.post(
+        f"/panel/jobs/{nova.id}/correct",
+        headers=auth,
+        data={"branches": "CSE, IT, ECE", "min_cgpa": "6.5", "max_backlogs": "0", "grad_year": "2027"},
+    )
+    s.expire_all()
+    assert s.get(Job, nova.id).criteria["branches"] == ["CSE", "ECE", "IT"]
+    r = c.post(f"/panel/runs/{waiting(s).id}/approve", headers=auth, follow_redirects=False)
+    assert r.headers["location"] == f"/panel/drives/{nova.id}"
+    drive = c.get(f"/panel/drives/{nova.id}", headers=auth)
+    assert "Approve who gets invited" in drive.text and "Rahul Verma" in drive.text
+    s.expire_all()
+    c.post(f"/panel/review/{waiting(s).id}", headers=auth, data={"pick-" + str(app_of(s, "Priya Sharma").id): "on"})
+    s.expire_all()
+    assert app_of(s, "Priya Sharma").status == "invited" and app_of(s, "Neha Gupta").decision == "rejected"
+    drive = c.get(f"/panel/drives/{nova.id}", headers=auth)
+    assert "Not replied yet" in drive.text and "Coming up" in drive.text
+    priya = app_of(s, "Priya Sharma").student
+    story = c.get(f"/panel/students/{priya.id}", headers=auth)
+    assert "Agent to Priya, on WhatsApp" in story.text and "Officer" not in story.text
     assert c.post("/panel/run", headers=auth).json()["ok"]
 
 

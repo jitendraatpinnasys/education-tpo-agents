@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% import "macros.html" as m with context %}
+{% block title %}Today{% endblock %}
+{% block main %}
+<section class="hello">
+  <div>
+    <p class="muted">{{ now.strftime("%A, %-d %B") }}</p>
+    <h1 class="big">{% if needs %}{{ needs | length }} thing{{ 's' if needs | length != 1 }} need{{ 's' if needs | length == 1 }} you today.{% else %}Nothing needs you right now.{% endif %}</h1>
+  </div>
+  <p class="muted narrow">The agent does the follow-up on its own. It stops and waits for you only where a person must decide.</p>
+</section>
+
+<div class="two">
+  <section class="main-col" aria-labelledby="needs">
+    <h2 id="needs">Needs you</h2>
+    {% for i in needs %}{{ m.need_card(i) }}{% else %}
+    <p class="card muted">All caught up. New job mails and lists to approve will appear here.</p>
+    {% endfor %}
+
+    <h2>Drives in progress</h2>
+    {% for d in drives %}
+    <article class="card drive-row">
+      <div class="row-head"><h3>{{ d.job.company }} · {{ d.job.role }}</h3><p class="muted small">{{ d.left }}</p></div>
+      {{ m.counts(d.n) }}
+      <a href="/panel/drives/{{ d.job.id }}" class="more">Open the drive</a>
+    </article>
+    {% else %}
+    <p class="card muted">No drive is running. Confirm a job and approve its list to start one.</p>
+    {% endfor %}
+
+    {% if demo_mode() %}
+    <div class="demo-box">
+      <p><b>Test mode.</b> Days pass in seconds and sample students reply, so you can watch a whole drive. Never use with real students.</p>
+      <div class="actions"><button type="button" data-demo="load">Load sample data</button><button type="button" class="go" data-demo="day">Play next day</button></div>
+      <p id="importMsg" class="import-msg" role="status"></p>
+    </div>
+    {% endif %}
+  </section>
+
+  <aside class="card side-col" aria-labelledby="did">
+    <h2 id="did">What the agent did today</h2>
+    <p class="muted small">In plain words. Every step is also saved for audit.</p>
+    <ol class="day">
+      {% for e in day %}
+      <li><span class="time">{{ e.time }}</span><span><b>{{ e.who }}</b> · {{ e.text }}</span></li>
+      {% else %}
+      <li><span class="time">–</span><span class="muted">Nothing yet today.</span></li>
+      {% endfor %}
+    </ol>
+    <a href="/panel/agent/activity" class="more">See every step</a>
+  </aside>
+</div>
+{% if demo_mode() %}<script src="/static/staff.js" defer></script>{% endif %}
+{% endblock %}

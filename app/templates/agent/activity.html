@@ -4,7 +4,7 @@
 {% block main %}
 <nav class="filters" aria-label="Filter runs">
   {% for s, label in [("", "All"), ("waiting", "Waiting for a person"), ("done", "Done"), ("failed", "Failed")] %}
-  <a href="/panel/activity{{ '?status=' ~ s if s }}" class="chip{{ ' on' if (status or '') == s }}">{{ label }}</a>
+  <a href="/panel/agent/activity{{ '?status=' ~ s if s }}" class="chip{{ ' on' if (status or '') == s }}">{{ label }}</a>
   {% endfor %}
 </nav>
 <div class="runs">

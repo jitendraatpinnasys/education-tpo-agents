@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Report{% endblock %}
 {% block main %}
+<section class="hello"><h1 class="big">Placement report</h1></section>
 <p class="muted lead">Counted from saved records only. An offer counts as a placement only when staff have recorded its offer letter; the same count is used for the fee.</p>
 <div class="card scroll">
   <table>
@@ -18,4 +19,14 @@
   <div><dt>fee due</dt><dd>{% if fees.fee_per_placement or fees.fee_per_student %}₹{{ "{:,}".format(report.total.fee) }}{% else %}not set{% endif %}</dd></div>
 </dl>
 <p class="muted small">Fees come from the settings (FEE_PER_STUDENT, FEE_PER_PLACEMENT){% if fees.first_season_no_yearly_fee %}; first season: no yearly fee{% endif %}. Download the same numbers as JSON at /api/report.</p>
+<details class="card">
+  <summary><b>Free readiness audit for a college that has not signed up</b></summary>
+  <form class="import-form" data-import="audit" action="/panel/import/audit">
+    <p class="muted">Same CSV as the student list. It is checked against your past drives. Nothing is saved and nobody is messaged.</p>
+    <label>Student list <input type="file" name="file" accept=".csv" required></label>
+    <button class="go">Run the audit</button>
+  </form>
+  <p id="importMsg" class="import-msg" role="status"></p>
+</details>
+<script src="/static/staff.js" defer></script>
 {% endblock %}

@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% import "macros.html" as m with context %}
+{% block title %}{{ job.company }}{% endblock %}
+{% block main %}
+{% set i = job.intel or {} %}
+<a href="/panel/drives" class="back">← Drives</a>
+<section class="hello">
+  <div>
+    <p class="muted">{{ job.role }}{% if i.ctc %} · {{ i.ctc }}{% endif %}{% if i.location %} · {{ i.location }}{% endif %}{% if job.venue %} · {{ job.venue }}{% endif %}</p>
+    <h1 class="big">{{ job.company }}{% if n.registered %}: {{ n.registered }} student{{ 's' if n.registered != 1 }} registered{% endif %}{% if job.drive_date %} for {{ job.drive_date.strftime("%-d %b") }}{% endif %}</h1>
+  </div>
+  <a href="/panel/jobs/{{ job.id }}" class="button">The job and its rules</a>
+</section>
+
+<ol class="card stages" aria-label="Stages of this drive">
+  {% for s in stages %}
+  <li class="phase phase-{{ s.state }}"{% if s.state == "now" %} aria-current="step"{% endif %}><span class="phase-bar"></span><b>{{ s.name }}</b><span class="muted small">{{ s.note }}</span></li>
+  {% endfor %}
+</ol>
+
+{% if confirm %}
+<p class="card">This job has not been checked yet. <a href="/panel/jobs/{{ job.id }}" class="button go">Check the job</a></p>
+{% endif %}
+
+{% if shortlist %}
+<form method="post" action="/panel/review/{{ shortlist.id }}" class="card">
+  <p class="step-tag">Step 2 of 2 · you decide</p>
+  <h2>Approve who gets invited</h2>
+  <p class="muted">Eligible students are ticked. Students with facts missing are not: tick them only if you have checked. Nobody is messaged until you press Approve.</p>
+  <div class="scroll">
+    <table>
+      <thead><tr><th>Invite</th><th>Student</th><th>Branch</th><th>CGPA</th><th>Backlogs</th><th>Eligibility</th><th>Why</th><th>Skills</th><th>Profile</th></tr></thead>
+      <tbody>
+        {% for a in apps %}{% set s = a.student %}
+        <tr>
+          <td><input type="checkbox" name="pick-{{ a.id }}" aria-label="Invite {{ s.name }}" {{ 'checked' if a.eligible == 'yes' }}></td>
+          <td><a href="/panel/students/{{ s.id }}"><b>{{ s.name }}</b></a><br><span class="muted small">{{ s.roll }}{% if not s.consent %} · no WhatsApp consent{% endif %}</span></td>
+          <td>{{ s.branch or "unknown" }}</td>
+          <td class="num">{{ s.cgpa if s.cgpa is not none else "unknown" }}</td>
+          <td class="num">{{ s.active_backlogs if s.active_backlogs is not none else "unknown" }}</td>
+          <td><span class="st elig-{{ a.eligible }}">{{ {"yes": "Eligible", "no": "Not eligible", "unknown": "Facts missing"}[a.eligible] }}</span></td>
+          <td class="small">{{ a.reasons | join("; ") }}</td>
+          <td class="small">{% if a.match.score is not none %}<b>{{ a.match.score }}%</b> · has {{ a.match.matched | join(", ") or "none" }}{% if a.match.missing %}; missing {{ a.match.missing | join(", ") }}{% endif %}{% else %}–{% endif %}</td>
+          <td class="small"><b>{{ s.profile.completeness if s.profile and s.profile.completeness is not none else "–" }}%</b></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="actions">
+    <label class="wide">Note for the record (optional) <input name="note" maxlength="300"></label>
+    <button class="go big-btn">Approve and invite the ticked students</button>
+  </div>
+</form>
+{% endif %}
+
+{% if not shortlist and not confirm %}
+<div class="two">
+  <div class="main-col lanes">
+    <section class="col col-warn" aria-labelledby="c1">
+      <h2 id="c1" class="col-head"><span>Not replied yet</span><span>{{ cols.waiting | length }}</span></h2>
+      <p class="small">The agent reminds every few days and calls in a mentor before the deadline.</p>
+      {% for c in cols.waiting %}
+      <a class="mini" href="/panel/students/{{ c.a.student.id }}"><b>{{ c.a.student.name }} · {{ c.a.student.branch }}</b><span class="muted small">{{ c.line }}</span><span class="small{{ ' warn-text' if c.alert }}">{{ c.next }}</span></a>
+      {% else %}<p class="muted small">Everyone has replied.</p>{% endfor %}
+    </section>
+    <section class="col col-ok" aria-labelledby="c2">
+      <h2 id="c2" class="col-head"><span>Registered</span><span>{{ cols.preparing | length }}</span></h2>
+      <p class="small">A practice set every few days, a mock interview just before the drive.</p>
+      {% for c in cols.preparing %}
+      <a class="mini" href="/panel/students/{{ c.a.student.id }}"><b>{{ c.a.student.name }} · {{ c.a.student.branch }}</b><span class="muted small">{{ c.line }}</span><span class="small{{ ' warn-text' if c.alert }}">{{ c.a.status | capitalize if c.a.status != "registered" else c.next }}</span></a>
+      {% else %}<p class="muted small">Nobody yet.</p>{% endfor %}
+    </section>
+    <section class="col" aria-labelledby="c3">
+      <h2 id="c3" class="col-head"><span>Not going</span><span>{{ cols.declined + (cols.not_eligible.values() | sum) + cols.left_out + cols.no_contact }}</span></h2>
+      <p class="small muted">So you can answer any question from a student or parent.</p>
+      <div class="mini"><b>{{ cols.declined }} declined</b><span class="muted small">Replied no on WhatsApp</span></div>
+      <div class="mini"><b>{{ cols.not_eligible.values() | sum }} not eligible</b><span class="muted small">{% for k, v in cols.not_eligible.most_common() %}{{ v }} {{ k | lower }}{{ ' · ' if not loop.last }}{% endfor %}</span></div>
+      {% if cols.left_out %}<div class="mini"><b>{{ cols.left_out }} not ticked by staff</b><span class="muted small">Facts missing or left out on purpose</span></div>{% endif %}
+      {% if cols.no_contact %}<div class="mini"><b>{{ cols.no_contact }} need a staff call</b><span class="muted small">No WhatsApp number or consent</span></div>{% endif %}
+    </section>
+  </div>
+  <aside class="card side-col" aria-labelledby="next">
+    <h2 id="next">Coming up</h2>
+    <p class="muted small">The agent does these on its own. Nothing here needs you.</p>
+    <ol class="day">
+      {% for u in upcoming %}<li><span class="time">{{ u.when }}</span><span>{{ u.what }}</span></li>
+      {% else %}<li><span class="time">–</span><span class="muted">Nothing planned.</span></li>{% endfor %}
+    </ol>
+    <h2 class="gap-top">Results from the company</h2>
+    <p class="muted small">CSV: roll, outcome (attended, absent, shortlisted, rejected, selected, offer), feedback, offer_letter. An offer counts only with its letter.</p>
+    <form class="import-form" data-import="outcomes" action="/panel/import/outcomes">
+      <input type="hidden" name="job_id" value="{{ job.id }}">
+      <label>Results file <input type="file" name="file" accept=".csv" required></label>
+      <button class="go">Upload results</button>
+    </form>
+    <p id="importMsg" class="import-msg" role="status"></p>
+  </aside>
+</div>
+<script src="/static/staff.js" defer></script>
+{% endif %}
+{% endblock %}

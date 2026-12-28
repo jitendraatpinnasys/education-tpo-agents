@@ -194,8 +194,11 @@ def daily_check(db: Session, a: Application, now: datetime) -> AgentRun | None:
         db.delete(run.row)  # nothing happened: keep the log clean
         db.commit()
         return None
-    if run.row.status == "running":
-        run.finish("Daily check done")
+    if run.row.status == "running":  # the summary says, in plain words, what was done
+        acted = [
+            st["text"] for st in run.row.steps if st["type"] == "call" and st["tool"] in ("whatsapp", "mentor_alert")
+        ]
+        run.finish(acted[-1] if acted else "Checked; nothing to send today")
     db.commit()
     return run.row
 

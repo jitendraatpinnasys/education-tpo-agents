@@ -9,11 +9,13 @@ from fastapi.staticfiles import StaticFiles
 from app.agent import loop  # noqa: F401  (registers the agent definition)
 from app.api import api, hooks
 from app.panel import panel
+from app.staff import screens
 
 app = FastAPI(title="Backlog education agent")
 app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
 app.include_router(api)
 app.include_router(hooks)
+app.include_router(screens)
 app.include_router(panel)
 
 

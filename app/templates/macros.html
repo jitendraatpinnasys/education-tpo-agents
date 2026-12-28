@@ -38,3 +38,33 @@
   {% if st %}<p class="health"><b>{{ st.calls }}</b> calls today · <b>{{ st.failed }}</b> failed</p>{% endif %}
 </article>
 {% endmacro %}
+
+{% macro need_card(i) %}
+<article class="need tone-{{ i.tone }}">
+  <div class="need-icon" aria-hidden="true">{{ icon({"danger": "alert", "todo": "mail", "ready": "check"}[i.tone]) }}</div>
+  <div class="need-body">
+    <p class="step-tag">{{ i.tag }}</p>
+    <h3>{{ i.title }}</h3>
+    <p class="muted">{{ i.line }}</p>
+  </div>
+  <a class="button {{ 'go' if i.tone != 'danger' else 'danger' }}" href="{{ i.href }}">{{ i.button }}</a>
+</article>
+{% endmacro %}
+
+{% macro icon(name) %}
+<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+{% if name == "mail" %}<path d="M4 6h16v12H4z"/><path d="m4 7 8 6 8-6"/>{% elif name == "check" %}<path d="M9 11l3 3 8-8"/><path d="M20 12v7H4V5h11"/>{% else %}<path d="M12 3 2 20h20z"/><path d="M12 10v4"/><path d="M12 17h.01"/>{% endif %}
+</svg>
+{% endmacro %}
+
+{% macro counts(n) %}
+<div class="counts">
+  {% for k, label, tone in [("invited", "invited", "dark"), ("registered", "registered", "dark"), ("not_replied", "not replied", "warn"), ("declined", "declined", "quiet"), ("verified", "verified offers", "ok")] %}
+  <div class="numbox numbox-{{ tone }}"><b>{{ n[k] }}</b><span>{{ label }}</span></div>
+  {% endfor %}
+</div>
+{% endmacro %}
+
+{% macro flags(list) %}
+{% if list %}<div class="warnbox" role="note"><p><b>{{ list | length }} thing{{ 's' if list | length != 1 }} to know before you confirm</b></p><ul>{% for f in list %}<li>{{ f }}</li>{% endfor %}</ul></div>{% endif %}
+{% endmacro %}

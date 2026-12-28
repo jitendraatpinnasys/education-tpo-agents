@@ -5,8 +5,18 @@ student against it, and, once the placement officer approves the list, follows e
 until the drive: invitation, reminders, practice sets, a mock interview, a drive-day reminder, and the
 result. An offer counts as a placement only when staff have recorded the offer letter.
 
-The panel is not a web app for data entry. It shows the agent working (a live flow), what waits for a
-person, the report, the tools, the activity and the logs.
+The panel is written for placement staff, in plain words. Each screen answers one question:
+
+| Screen | URL | What it answers |
+|---|---|---|
+| Today | `/panel` | What needs me today, which drives are running, what the agent did today |
+| Job mails | `/panel/mails`, `/panel/jobs/{id}` | Which mails carried a job; is this job right (the mail beside what the agent read, warnings, correct a value, confirm) |
+| Drives | `/panel/drives`, `/panel/drives/{id}` | Where a drive stands (seven stages), who has not replied, who registered, who is not going and why, what the agent does next; approve the list, upload results |
+| Students | `/panel/students`, `/panel/students/{id}` | Each student's profile and the whole story: every message and step in order |
+| Reports | `/panel/report` | Drives and verified offers; the free readiness audit |
+| Agent details | `/panel/agent` (`/tools`, `/activity`, `/logs`) | For technical staff: the live flow, the tools, every run and every log |
+
+The agent only stops for staff at two points: confirming a job, and approving who is invited.
 
 ## How it works
 
@@ -61,10 +71,10 @@ python -m app.worker          # the main agent's routine every 15 minutes: inbox
 
 ## Try a whole drive in minutes
 
-Set `DEMO_MODE=true` (test databases only, never with real students). On the flow page press
+Set `DEMO_MODE=true` (test databases only, never with real students). On **Today** press
 **Load sample data**: 12 students, a practice bank and a sample inbox of three mails (a real job with its
 description attached as a Word file, a mail that is not a job, and a job that asks students for a fee).
-The agent reads the inbox. Check and confirm the Nova Softech job, review the list, approve it, then press
+The agent reads the inbox. Press **Check the job** and confirm the Nova Softech job, approve the list on the drive page, then on Today press
 **Play next day** again and again. Sample
 students register, skip or stay silent, answer practice and the mock interview; after the drive date the
 results come in. Every tool runs at least once.

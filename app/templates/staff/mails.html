@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% import "macros.html" as m with context %}
+{% block title %}Job mails{% endblock %}
+{% block main %}
+<section class="hello">
+  <div>
+    <h1 class="big">Job mails</h1>
+    <p class="muted">{% if mode == "imap" %}The agent reads the placement inbox every few minutes. It only reads: nothing is moved or marked.{% elif mode == "folder" %}Reading sample mails from a folder (test setup).{% else %}The inbox is not connected yet (MAIL_MODE in settings). Paste a job below meanwhile.{% endif %}</p>
+  </div>
+  <form data-import="run" action="/panel/run"><button class="go">Check the inbox now</button></form>
+</section>
+<p id="importMsg" class="import-msg" role="status"></p>
+
+<div class="card scroll">
+  <table>
+    <thead><tr><th>Received</th><th>Company and role</th><th>From</th><th>Warnings</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+      {% for j in jobs %}{% set flags = (j.intel or {}).get("flags", []) %}
+      <tr>
+        <td class="num">{{ j.created_at.strftime("%-d %b, %H:%M") if j.created_at }}</td>
+        <td><b>{{ j.company }}</b><br><span class="muted small">{{ j.role }}</span></td>
+        <td class="small">{{ j.mail_from or "Typed in the panel" }}</td>
+        <td class="small">{% for f in flags %}<span class="warn-text">{{ f.split(":")[0] }}</span><br>{% else %}<span class="muted">None</span>{% endfor %}</td>
+        <td><span class="st {{ {'draft': 'st-waiting', 'confirmed': 'st-done', 'closed': ''}[j.status] }}">{{ {"draft": "Needs your check", "confirmed": "Confirmed", "closed": "Closed"}[j.status] }}</span></td>
+        <td><a href="/panel/jobs/{{ j.id }}" class="button{{ ' go' if j.status == 'draft' }}">{{ "Check" if j.status == "draft" else "Open" }}</a></td>
+      </tr>
+      {% else %}<tr><td colspan="6" class="muted">No job mails yet.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<details class="card">
+  <summary><b>A job that did not come by mail? Paste it here</b></summary>
+  <form class="import-form" data-import="job" action="/panel/import/job">
+    <label class="wide">Job description <textarea name="text" rows="6" required></textarea></label>
+    <label>Company <input name="company" placeholder="If the text does not say"></label>
+    <label>Role <input name="role"></label>
+    <label>Apply by <input type="date" name="deadline"></label>
+    <label>Drive date <input type="date" name="drive_date"></label>
+    <label>Venue <input name="venue"></label>
+    <button class="go">Read the job</button>
+  </form>
+</details>
+<script src="/static/staff.js" defer></script>
+{% endblock %}

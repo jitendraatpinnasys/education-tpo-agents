@@ -1,5 +1,5 @@
-"""The agent panel: the live flow (with imports), the officer's review, the report, tools, activity and logs.
-It shows the agent's work and the decisions people must make; the agent saves everything itself."""
+"""Agent details: the live flow, tools, activity and logs, for whoever looks after the agent. Also the
+form posts the staff screens use (imports, decisions, test mode). The staff screens are in app/staff.py."""
 
 from datetime import datetime, time
 from pathlib import Path
@@ -18,6 +18,7 @@ from app.agent.tools import describe, missing_words
 from app.api import JobForm, check_outcomes, check_students, read_csv
 from app.config import settings
 from app.db import get_db
+from app.db import session as db_session
 from app.models import AgentRun, Application, Job
 from app.security import staff
 
@@ -28,6 +29,19 @@ templates.env.globals["demo_mode"] = lambda: settings().demo_mode
 templates.env.globals["describe"] = describe
 templates.env.globals["missing_words"] = missing_words
 templates.env.filters["tool_name"] = lambda tid: TOOLS[tid].name
+
+
+def agent_status() -> str:
+    """The header's one line: when the main agent last ran its routine."""
+    s = db_session()
+    try:
+        last = s.scalar(select(AgentRun.started_at).order_by(AgentRun.id.desc()).limit(1))
+    finally:
+        s.close()
+    return f"Agent is on · last worked {last:%d %b, %H:%M}" if last else "Agent is on · nothing done yet"
+
+
+templates.env.globals["agent_status"] = agent_status
 templates.env.globals["tool_defs"] = lambda: {
     t.id: {"name": t.name, "kind": t.kind, "does": t.does, "next": list(t.passes_to)} for t in TOOLS.values()
 }
@@ -134,11 +148,11 @@ def task_groups(runs: list[AgentRun]) -> list[dict]:
 def page(request: Request, name: str, db: Session, **ctx):
     runs = ctx.pop("runs", None) or recent_runs(db)
     return templates.TemplateResponse(
-        request, f"panel/{name}.html", {"view": name, "stats": stats(runs), "who": who, **ctx}
+        request, f"agent/{name}.html", {"view": name, "stats": stats(runs), "who": who, **ctx}
     )
 
 
-@panel.get("")
+@panel.get("/agent")
 def flow(request: Request, db: Session = Depends(get_db)):
     jobs = db.scalars(select(Job).where(Job.status != "draft").order_by(Job.id.desc())).all()
     return page(request, "flow", db, jobs=jobs)
@@ -199,14 +213,13 @@ async def import_audit(file: UploadFile = File(...), db: Session = Depends(get_d
 
 
 @panel.get("/review/{rid}")
-def review(rid: int, request: Request, db: Session = Depends(get_db)):
-    """What the officer must decide: a job to confirm (with what was read and the warnings), or a list."""
+def review(rid: int, db: Session = Depends(get_db)):
+    """Old links: a decision lives on its job or drive page now."""
     r = db.get(AgentRun, rid)
-    if not r or not r.pending:
-        return RedirectResponse("/panel/activity", status_code=303)
-    rank = {"yes": 0, "unknown": 1, "no": 2}
-    apps = sorted(r.job.applications, key=lambda a: (rank[a.eligible], -(a.match.get("score") or 0)))
-    return page(request, "review", db, run=r, job=r.job, apps=apps, kind=r.pending["kind"])
+    if not r or not r.job:
+        return RedirectResponse("/panel", status_code=303)
+    kind = (r.pending or {}).get("kind")
+    return RedirectResponse(f"/panel/{'jobs' if kind == 'confirm_job' else 'drives'}/{r.job_id}", status_code=303)
 
 
 @panel.post("/run")
@@ -220,39 +233,36 @@ def run_routine(db: Session = Depends(get_db)):
 async def review_submit(rid: int, request: Request, db: Session = Depends(get_db), by: str = Depends(staff)):
     form = await request.form()
     r = db.get(AgentRun, rid)
-    if r:
+    if r and r.pending:
         picks = {a.id: f"pick-{a.id}" in form for a in r.job.applications}
         loop.decide(db, r, True, by, datetime.now(), picks, str(form.get("note", ""))[:300])
-    return RedirectResponse("/panel", status_code=303)
+    return RedirectResponse(f"/panel/drives/{r.job_id}" if r else "/panel", status_code=303)
 
 
 @panel.post("/runs/{rid}/{choice}")
 def decide(rid: int, choice: str, db: Session = Depends(get_db), by: str = Depends(staff)):
     r = db.get(AgentRun, rid)
-    if r and choice in ("approve", "decline"):
-        loop.decide(db, r, choice == "approve", by, datetime.now())
-    return RedirectResponse("/panel/activity", status_code=303)
+    if not r or choice not in ("approve", "decline"):
+        return RedirectResponse("/panel", status_code=303)
+    loop.decide(db, r, choice == "approve", by, datetime.now())
+    return RedirectResponse(
+        f"/panel/drives/{r.job_id}" if choice == "approve" and r.job_id else "/panel", status_code=303
+    )
 
 
-@panel.get("/report")
-def report(request: Request, db: Session = Depends(get_db)):
-    out = TOOLS["report_builder"].fn(db)[0]  # reading the report changes nothing, so it is not logged
-    return page(request, "report", db, report=out, fees=settings())
-
-
-@panel.get("/tools")
+@panel.get("/agent/tools")
 def tools_view(request: Request, db: Session = Depends(get_db)):
     return page(request, "tools", db)
 
 
-@panel.get("/activity")
+@panel.get("/agent/activity")
 def activity(request: Request, status: str | None = None, db: Session = Depends(get_db)):
     runs = recent_runs(db)
     shown = [r for r in runs if not status or r.status == status][:60]
     return page(request, "activity", db, runs=runs, shown=shown, status=status)
 
 
-@panel.get("/logs")
+@panel.get("/agent/logs")
 def logs(request: Request, q: str = "", level: str = "", tool: str = "", db: Session = Depends(get_db)):
     runs = recent_runs(db, 500)
     rows = [{"run": r.id, "who": who(r), **st} for r in runs for st in reversed(r.steps)]

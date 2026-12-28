@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}{{ s.name }}{% endblock %}
+{% block main %}
+{% set p = s.profile or {} %}
+<a href="/panel/students" class="back">← Students</a>
+<div class="two">
+  <aside class="side-col stack">
+    <section class="card">
+      <h1 class="big">{{ s.name }}</h1>
+      <p class="muted">{{ s.branch or "Branch unknown" }} · {{ s.grad_year or "batch unknown" }} · {{ s.roll }}</p>
+      <dl class="pairs">
+        <div><dt>CGPA</dt><dd>{{ s.cgpa if s.cgpa is not none else "Unknown" }}</dd></div>
+        <div><dt>Active backlogs</dt><dd>{{ s.active_backlogs if s.active_backlogs is not none else "Unknown" }}</dd></div>
+        <div><dt>Messages in</dt><dd>{{ s.language }}</dd></div>
+        <div><dt>Mentor</dt><dd>{{ s.mentor_name or "–" }}</dd></div>
+        <div><dt>WhatsApp</dt><dd>{{ "Consent given" if s.consent and s.phone else "No consent" if s.phone else "No number" }}</dd></div>
+      </dl>
+    </section>
+    <section class="card" aria-labelledby="pf">
+      <div class="row-head"><h2 id="pf">Profile</h2><p class="score">{{ p.completeness or 0 }}%</p></div>
+      <div class="meter" role="img" aria-label="Profile {{ p.completeness or 0 }} percent complete"><i style="width: {{ p.completeness or 0 }}%"></i></div>
+      <p class="muted small">Read from the resume. Skills are not verified.</p>
+      <div class="chips">
+        {% for sk in s.skills %}<span class="tagchip ok" title="{{ sk.source }}">{{ sk.skill }}</span>{% endfor %}
+        {% for k in ("projects", "internships", "certifications") %}{% for x in p.get(k, []) %}<span class="tagchip" title="{{ x.source }}">{{ k[:-1] | capitalize }}: {{ x.title }}</span>{% endfor %}{% endfor %}
+      </div>
+      {% if p.gaps %}<p class="small gap-top"><b>Missing</b></p><ul class="small">{% for g in p.gaps %}<li>{{ g }}</li>{% endfor %}</ul>{% endif %}
+    </section>
+    <section class="card" aria-labelledby="dr">
+      <h2 id="dr">Drives</h2>
+      {% for a in s.applications %}
+      <p class="row-head"><a href="/panel/drives/{{ a.job.id }}">{{ a.job.company }}</a><b class="small">{{ a.status | capitalize if a.decision == "approved" else {"pending": "Waiting for staff", "rejected": "Not invited"}[a.decision] }}</b></p>
+      {% else %}<p class="muted small">Not matched to any drive yet.</p>{% endfor %}
+    </section>
+  </aside>
+  <section class="card main-col" aria-labelledby="story">
+    <h2 id="story">Everything so far</h2>
+    <p class="muted small">Every message and every step the agent took, in order.</p>
+    <ol class="story">
+      {% for e in events %}
+      <li class="ev ev-{{ e.kind }}"><span class="time">{{ e.when.strftime("%-d %b") if e.when else "" }}</span><div class="ev-box"><p class="ev-who">{{ e.who }}</p><p>{{ e.text }}</p></div></li>
+      {% else %}<li class="muted">Nothing yet.</li>{% endfor %}
+    </ol>
+  </section>
+</div>
+{% endblock %}

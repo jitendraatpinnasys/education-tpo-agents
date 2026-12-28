@@ -11,7 +11,8 @@
       const res = await fetch(location.href, { credentials: "same-origin" });
       if (!res.ok) return;
       const doc = new DOMParser().parseFromString(await res.text(), "text/html");
-      document.querySelector(".stats").replaceWith(doc.querySelector(".stats"));
+      const stats = document.querySelector(".stats");
+      if (stats) stats.replaceWith(doc.querySelector(".stats"));
       main.replaceChildren(...doc.getElementById("live").childNodes);
       open.forEach((id) => document.getElementById(id)?.setAttribute("open", ""));
     } catch {

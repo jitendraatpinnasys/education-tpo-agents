@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% import "macros.html" as m with context %}
+{% block title %}Drives{% endblock %}
+{% block main %}
+<section class="hello"><h1 class="big">Drives</h1><a href="/panel/mails" class="button">New jobs come from Job mails</a></section>
+{% for d in rows %}
+<article class="card drive-row">
+  <div class="row-head"><h3>{{ d.job.company }} · {{ d.job.role }}</h3><p class="muted small">{{ "Closed" if d.job.status == "closed" else d.left }}</p></div>
+  {{ m.counts(d.n) }}
+  <a href="/panel/drives/{{ d.job.id }}" class="more">Open the drive</a>
+</article>
+{% else %}
+<p class="card muted">No drives yet. A drive starts when you confirm a job from Job mails.</p>
+{% endfor %}
+{% endblock %}

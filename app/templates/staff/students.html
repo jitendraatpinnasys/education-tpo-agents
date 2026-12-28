@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Students{% endblock %}
+{% block main %}
+<section class="hello">
+  <h1 class="big">Students</h1>
+  <form method="get" class="filters" role="search">
+    <input name="q" value="{{ q }}" placeholder="Search name or roll" aria-label="Search name or roll">
+    <select name="branch" aria-label="Branch"><option value="">All branches</option>{% for b in branches %}<option {{ 'selected' if b == branch }}>{{ b }}</option>{% endfor %}</select>
+    <button>Search</button>
+  </form>
+</section>
+<div class="card scroll">
+  <table>
+    <thead><tr><th>Student</th><th>Branch</th><th>CGPA</th><th>Backlogs</th><th>Profile</th><th>WhatsApp</th><th>Drives</th></tr></thead>
+    <tbody>
+      {% for s in rows %}
+      <tr>
+        <td><a href="/panel/students/{{ s.id }}"><b>{{ s.name }}</b></a><br><span class="muted small">{{ s.roll }}</span></td>
+        <td>{{ s.branch or "unknown" }}</td>
+        <td class="num">{{ s.cgpa if s.cgpa is not none else "unknown" }}</td>
+        <td class="num">{{ s.active_backlogs if s.active_backlogs is not none else "unknown" }}</td>
+        <td><div class="meter" role="img" aria-label="Profile {{ s.profile.completeness or 0 }} percent complete"><i style="width: {{ s.profile.completeness or 0 }}%"></i></div><span class="small">{{ s.profile.completeness or 0 }}%</span></td>
+        <td class="small">{{ "Yes" if s.consent and s.phone else "No consent" if s.phone else "No number" }}</td>
+        <td class="small">{% for a in s.applications if a.decision == "approved" %}{{ a.job.company }} ({{ a.status }}){{ ", " if not loop.last }}{% else %}<span class="muted">–</span>{% endfor %}</td>
+      </tr>
+      {% else %}<tr><td colspan="7" class="muted">No students yet. Import the final-year list below.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+<details class="card"{% if not rows %} open{% endif %}>
+  <summary><b>Import the final-year list</b></summary>
+  <form class="import-form" data-import="students" action="/panel/import/students">
+    <p class="muted">CSV: roll, name, branch, grad_year, cgpa, active_backlogs, language, phone, consent, mentor_name, mentor_phone, resume_text. Empty CGPA or backlogs stay “unknown”, never a pass.</p>
+    <label>Student list <input type="file" name="file" accept=".csv" required></label>
+    <button class="go">Import students</button>
+  </form>
+  <p id="importMsg" class="import-msg" role="status"></p>
+</details>
+<script src="/static/staff.js" defer></script>
+{% endblock %}

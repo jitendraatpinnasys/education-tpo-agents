@@ -179,7 +179,7 @@ def load(db: Session, now: datetime | None = None, with_mail: bool = True):
 # ---------- test mode ----------
 
 
-def _clock(db: Session) -> datetime:
+def clock(db: Session) -> datetime:
     """Test mode keeps its own date: the latest moment the agent worked."""
     times = [db.scalar(select(func.max(AgentRun.started_at))), db.scalar(select(func.max(Application.last_check_at)))]
     return max((t for t in times if t), default=datetime.now())
@@ -215,7 +215,7 @@ def _results(db: Session, job: Job, now: datetime) -> int:
 
 def play_day(db: Session) -> dict:
     """Move one day ahead at 11:00: students act, the agent checks, and after a drive the results arrive."""
-    now = datetime.combine(_clock(db).date() + timedelta(days=1), time(11))
+    now = datetime.combine(clock(db).date() + timedelta(days=1), time(11))
     active = db.scalars(select(Application).where(Application.status.in_(loop.ACTIVE))).all()
     for a in active:
         _act(db, a, now - timedelta(hours=1))

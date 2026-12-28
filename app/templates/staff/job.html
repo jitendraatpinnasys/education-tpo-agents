@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% import "macros.html" as m with context %}
+{% block title %}Check a job{% endblock %}
+{% block main %}
+{% set i = job.intel or {} %}{% set h = i.history or {} %}{% set c = job.criteria %}
+<a href="/panel/mails" class="back">← Job mails</a>
+<section class="hello">
+  <div>
+    {% if run %}<p class="step-tag">Step 1 of 2 · you decide</p>{% else %}<p class="step-tag">{{ {"confirmed": "Confirmed", "closed": "Closed", "draft": "Draft"}[job.status] }}</p>{% endif %}
+    <h1 class="big">{% if run %}Is this job right? Check what the agent read.{% else %}{{ job.company }}, {{ job.role }}{% endif %}</h1>
+  </div>
+  <p class="muted narrow">{% if run %}Nothing happens until you confirm. Then the agent checks every student against these rules and shows you a list.{% else %}<a href="/panel/drives/{{ job.id }}">Open the drive</a>{% endif %}</p>
+</section>
+
+<div class="two">
+  <section class="card mail side-col" aria-labelledby="mailh">
+    <h2 id="mailh" class="cap">{{ "The mail" if job.source == "mail" else "The job description" }}</h2>
+    {% if job.source == "mail" %}<p class="muted small">From {{ job.mail_from }} · {{ job.created_at.strftime("%-d %b, %H:%M") if job.created_at }}</p>{% endif %}
+    <pre class="jd">{{ job.description }}</pre>
+  </section>
+
+  <section class="main-col" aria-labelledby="readh">
+    {{ m.flags(i.flags) }}
+    <div class="card">
+      <h2 id="readh" class="cap">What the agent understood</h2>
+      <dl class="facts-grid">
+        <dt>Company</dt><dd><b>{{ job.company }}</b> · {{ job.role }}</dd>
+        <dt>Who can apply</dt><dd><b>{{ describe(c) }}</b>{% if job.missing %}<br><span class="warn-text">Not stated: {{ missing_words(job.missing) }}</span>{% endif %}</dd>
+        <dt>Offer</dt><dd>{{ i.job_type or "–" }}{% if i.ctc %} · {{ i.ctc }}{% endif %}{% if i.stipend %} · stipend {{ i.stipend }}{% endif %}{% if i.location %} · {{ i.location }}{% endif %}{% if i.bond %} · {{ i.bond }} bond{% endif %}</dd>
+        <dt>Selection rounds</dt><dd>{{ (i.rounds or []) | join(" → ") or "Not stated" }}</dd>
+        <dt>Dates</dt><dd>Apply by <b>{{ job.deadline.strftime("%-d %b") if job.deadline else "not set" }}</b> · Drive on <b>{{ job.drive_date.strftime("%-d %b") if job.drive_date else "not set" }}</b>{% if job.venue %}, {{ job.venue }}{% endif %}</dd>
+      </dl>
+      {% if run %}
+      <details class="correct">
+        <summary>Correct a value</summary>
+        <form method="post" action="/panel/jobs/{{ job.id }}/correct" class="import-form">
+          <label>Branches <input name="branches" value="{{ c.branches | join(', ') }}" placeholder="CSE, IT"></label>
+          <label>Minimum CGPA <input name="min_cgpa" inputmode="decimal" value="{{ c.min_cgpa if c.min_cgpa is not none }}"></label>
+          <label>Active backlogs allowed <input name="max_backlogs" inputmode="numeric" value="{{ c.max_backlogs if c.max_backlogs is not none }}"></label>
+          <label>Batch <input name="grad_year" inputmode="numeric" value="{{ c.grad_year or '' }}"></label>
+          <label>Apply by <input type="date" name="deadline" value="{{ job.deadline or '' }}"></label>
+          <label>Drive date <input type="date" name="drive_date" value="{{ job.drive_date or '' }}"></label>
+          <label>Venue <input name="venue" value="{{ job.venue or '' }}"></label>
+          <button>Save the correction</button>
+        </form>
+      </details>
+      {% endif %}
+    </div>
+
+    <div class="card split">
+      <div><h2 class="cap">This company and your college</h2>
+        <p>{% if h.drives %}{{ h.drives }} earlier drive{{ 's' if h.drives != 1 }}, the last on {{ h.last_drive or "–" }}: {{ h.invited }} invited, {{ h.selected }} selected, {{ h.verified_offers }} verified offers.{% else %}First drive with your college.{% endif %}
+        {% if job.company_row and job.company_row.domains %} Mails come from <b>{{ job.company_row.domains | join(", ") }}</b>.{% endif %}</p></div>
+      <div><h2 class="cap">Who will be matched</h2>
+        <p>About <b>{{ fits.yes }}</b> of {{ fits.values() | sum }} students fit these rules{% if fits.unknown %}, and {{ fits.unknown }} have facts missing that you can check{% endif %}. You will see each one with the reason.</p></div>
+    </div>
+
+    {% if run %}
+    <div class="actions">
+      <form method="post" action="/panel/runs/{{ run.id }}/approve"><button class="go big-btn">Confirm and find students</button></form>
+      <form method="post" action="/panel/runs/{{ run.id }}/decline"><button class="big-btn">Don’t use this job</button></form>
+      <p class="muted small">No student is messaged at this step.</p>
+    </div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% import "macros.html" as m with context %}
+{% block title %}Flow{% endblock %}
+{% block main %}
+<p class="muted lead">The agent’s work, step by step, as it happens: which tool works, what it got, what it did and where the result goes. Staff work in Today, Drives, Students and Job mails.</p>
+
+<section class="live-flow">
+  <div class="card stage">
+    <div class="player">
+      <button type="button" id="pauseB">Pause</button>
+      <button type="button" id="nextB">Next step</button>
+      <label>Speed <select id="speed"><option value="1.8">Slow</option><option value="1" selected>Normal</option><option value="0.5">Fast</option></select></label>
+      <span class="muted small" id="qCount">Up to date</span>
+    </div>
+    <div class="narrator" aria-live="polite">
+      <span class="when" id="nWho">Waiting</span>
+      <p id="nSay">The agent is idle. Import a student list or a job description, and its work plays here.</p>
+    </div>
+    <div class="board"><svg id="flowSvg" viewBox="0 30 1240 700" role="img" aria-label="The agent's tools and how results pass between them"></svg></div>
+    <p class="muted small">Gold box: the tool working now. The gold label carries its result to the next tool. Dashed boxes: a person decides.</p>
+  </div>
+  <aside class="card now" aria-live="polite">
+    <p class="lbl">Now working</p>
+    <h2 id="tName">Nothing yet</h2>
+    <p id="tKind"></p>
+    <p id="tDoes" class="muted"></p>
+    <dl class="io">
+      <dt>Got</dt><dd id="tGot">–</dd>
+      <dt>Did</dt><dd id="tGave">–</dd>
+      <dt>Next</dt><dd id="tNext">–</dd>
+    </dl>
+    <div id="tWait"></div>
+  </aside>
+</section>
+<section class="tasks" aria-labelledby="tasksTitle">
+  <h2 id="tasksTitle">The agent’s tasks, by kind</h2>
+  <p class="muted">How many of each kind the agent did today, and its latest three. The group glows while the agent is doing that kind of task.</p>
+  <div class="grid task-grid" id="groups"></div>
+</section>
+<template id="decideTpl">{{ m.decide_buttons({"id": "__RUN__"}) }}</template>
+<template id="reviewTpl">{{ m.decide_buttons({"id": "__RUN__", "pending": {"kind": "shortlist"}}) }}</template>
+<script type="application/json" id="toolDefs">{{ tool_defs() | tojson }}</script>
+<script src="/static/flow.js" defer></script>
+{% endblock %}

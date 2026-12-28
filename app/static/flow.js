@@ -208,52 +208,6 @@
     }
   }
 
-  // ---------- imports ----------
-  const msg = $("importMsg");
-  const show = (text, ok) => { msg.textContent = text; msg.className = "import-msg " + (ok ? "ok" : "bad"); };
-  const fresh = () => { queue.length = 0; poll(); }; // drop older steps still waiting, so the new work plays first
-
-  document.querySelectorAll("[data-show]").forEach((chip) => chip.addEventListener("click", () => {
-    document.querySelectorAll("[data-show]").forEach((c) => {
-      const on = c === chip;
-      c.classList.toggle("on", on);
-      c.setAttribute("aria-pressed", on);
-      document.querySelectorAll(`[data-import="${c.dataset.show}"]`).forEach((f) => { f.hidden = !on; });
-    });
-    msg.textContent = "";
-  }));
-
-  document.querySelectorAll("[data-import]").forEach((form) => form.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const btn = form.querySelector("button");
-    btn.disabled = true;
-    msg.className = "import-msg";
-    msg.textContent = "Checking…";
-    try {
-      const res = await fetch(form.getAttribute("action"), { method: "POST", body: new FormData(form), credentials: "same-origin" });
-      const out = await res.json();
-      if (out.ok) { show(`Saved. ${out.summary}. Watch the agent below.`, true); form.reset(); fresh(); }
-      else show("Not imported: " + (out.problems || [out.detail]).flat().map((p) => p.msg || p).join(" · "), false);
-    } catch {
-      show("Could not reach the server. Try again.", false);
-    }
-    btn.disabled = false;
-  }));
-
-  document.querySelectorAll("[data-demo]").forEach((b) => b.addEventListener("click", async () => {
-    b.disabled = true;
-    try {
-      const res = await fetch(`/panel/demo/${b.dataset.demo}`, { method: "POST", credentials: "same-origin" });
-      const out = await res.json();
-      if (b.dataset.demo === "load") show(out.loaded ? "Sample students, practice bank and three sample mails loaded. The agent read the inbox: check each job (box on the right, or Agent activity)." : "Sample data is already loaded.", true);
-      else show(`${out.day}: ${out.checks} daily checks${out.results ? `, results for ${out.results} students` : ""}. Watch below.`, true);
-      fresh();
-    } catch {
-      show("Could not reach the server.", false);
-    }
-    b.disabled = false;
-  }));
-
   $("pauseB").addEventListener("click", () => {
     paused = !paused;
     $("pauseB").textContent = paused ? "Play" : "Pause";

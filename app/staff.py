@@ -17,7 +17,7 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app import demo
+from app import demo, mail
 from app.agent import tools as t
 from app.agent.registry import TOOLS, Run
 from app.config import settings
@@ -126,7 +126,7 @@ def agent_day(db: Session, now: datetime) -> list[dict]:
     return [{"time": f"{r.started_at:%H:%M}", "text": sentence(r), "who": who(r)} for r in runs[:12]]
 
 
-@screens.get("")
+@screens.get("/today")
 def today(request: Request, db: Session = Depends(get_db)):
     now = demo.agent_now(db)
     drives = db.scalars(select(Job).where(Job.status == "confirmed").order_by(Job.drive_date)).all()
@@ -459,3 +459,131 @@ def student(sid: int, request: Request, db: Session = Depends(get_db)):
 def report(request: Request, db: Session = Depends(get_db)):
     out = TOOLS["report_builder"].fn(db)[0]  # reading the report changes nothing, so it is not logged
     return show(request, "report", report=out, fees=settings())
+
+
+# ---------- Automation: what starts the agent, with live numbers ----------
+
+
+def _runs(db: Session, triggers: tuple[str, ...], since: datetime) -> tuple[AgentRun | None, int]:
+    """The latest run of these workflows, and how many started since `since`."""
+    q = select(AgentRun).where(AgentRun.trigger.in_(triggers))
+    last = db.scalar(q.order_by(AgentRun.id.desc()))
+    return last, len(db.scalars(q.where(AgentRun.started_at >= since)).all())
+
+
+def _when(r: AgentRun | None, today: date) -> str:
+    if not r:
+        return "not run yet"
+    return f"{r.started_at:%H:%M}" if r.started_at.date() == today else f"{_day(r.started_at)}, {r.started_at:%H:%M}"
+
+
+def workflows(db: Session, now: datetime) -> list[dict]:
+    """The five workflows, read from the agent's own record: what starts each, the last time and today's count."""
+    cfg, today = settings(), now.date()
+    start = datetime.combine(today, time())
+    waiting = Counter(r.pending["kind"] for r in db.scalars(select(AgentRun).where(AgentRun.status == "waiting")))
+    inbox = {"imap": cfg.imap_user or "IMAP_USER is not set", "folder": "test inbox folder"}.get(mail.mode())
+    routine, _ = _runs(db, ("Routine",), start)
+    jobs_last, jobs_today = _runs(db, ("Job mail received", "Job description received"), start)
+    check_last, checks = _runs(db, ("Daily check",), start)
+    reply_last, replies = _runs(db, ("Student reply",), start)
+    result_last, _ = _runs(db, ("Drive results",), start)
+    done = select(AgentRun.job_id).where(AgentRun.trigger == "Drive results", AgentRun.job_id.is_not(None))
+    due = db.scalars(
+        select(Job.company).where(Job.status == "confirmed", Job.drive_date < today, Job.id.not_in(done))
+    ).all()
+    return [
+        {
+            "kind": "auto",
+            "starts": "New mail in the placement inbox",
+            "how": f"Every 15 minutes, read only: {inbox}" if inbox else "Mail is off (MAIL_MODE=off)",
+            "live": f"Last check: {_when(routine, today)} · {jobs_today} job{'s' if jobs_today != 1 else ''} today",
+            "does": "Reads the mail and its PDF or Word file, picks out the job and checks the company",
+            "tools": ("mail_reader", "jd_reader", "company_intel"),
+            "end": "Stops for you",
+            "end_line": "Confirm the job, or mark it fake",
+            "waiting": waiting["confirm_job"],
+            "last": jobs_last,
+        },
+        {
+            "kind": "you",
+            "starts": "You confirm a job",
+            "how": "On Today or Job mails, after reading what the agent understood.",
+            "live": f"{waiting['confirm_job']} job{'s' if waiting['confirm_job'] != 1 else ''} to check",
+            "does": "Checks every student against the rules and lists who fits, with the reason for each",
+            "tools": ("eligibility", "matcher", "shortlist"),
+            "end": "Stops for you",
+            "end_line": "Approve who is invited. Nobody is messaged before this",
+            "waiting": waiting["shortlist"],
+            "last": None,
+        },
+        {
+            "kind": "time",
+            "starts": "Once a day for each student",
+            "how": f"Every approved student in a running drive. "
+            f"Never {cfg.quiet_from_hour}:00 to {cfg.quiet_until_hour}:00.",
+            "live": f"Last: {_when(check_last, today)} · {checks} checked today",
+            "does": "Picks one step per student: a reminder, a practice set, a mock interview, "
+            "a drive reminder or a mentor call",
+            "tools": ("follow_up", "prep_coach", "mock_interview", "drive_reminder", "mentor_alert"),
+            "end": "Runs on its own",
+            "end_line": f"At most {cfg.reminder_max} reminders to a student",
+            "waiting": 0,
+            "last": check_last,
+        },
+        {
+            "kind": "auto",
+            "starts": "A student replies on WhatsApp",
+            "how": "Arrives the moment it is sent.",
+            "live": f"Last: {_when(reply_last, today)} · {replies} repl{'ies' if replies != 1 else 'y'} today",
+            "does": "Reads the reply: yes, no, a question, or practice answers",
+            "tools": ("reply_reader", "practice_checker", "whatsapp"),
+            "only": ("Student reply",),
+            "end": "Ends on its own",
+            "end_line": "Registers them, answers or marks; asks staff when unsure",
+            "waiting": 0,
+            "last": reply_last,
+        },
+        {
+            "kind": "you",
+            "starts": "You upload the results",
+            "how": "A CSV after the drive, with offer letters.",
+            "live": f"Waiting: {', '.join(due)}" if due else f"Last: {_when(result_last, today)}",
+            "does": "Records each result; an offer counts only with its letter",
+            "tools": ("outcome_recorder", "offer_verifier"),
+            "end": "Ends on its own",
+            "end_line": "The report updates; students not selected get a kind note",
+            "waiting": len(due),
+            "last": result_last,
+        },
+    ]
+
+
+def _light(flows: list[dict], runs: list[AgentRun]) -> None:
+    """For each workflow: its latest run that used one of its tools (those tools are lit), and for every tool
+    what it said the last time it ran, so a tool that was not needed this time still shows its last result."""
+    for f in flows:
+        mine = [r for r in runs if not f.get("only") or r.trigger in f["only"]]
+        calls = [(r, st) for r in mine for st in r.steps if st["type"] == "call" and st["tool"] in f["tools"]]
+        f["run"] = calls[0][0] if calls else None
+        last = {}
+        for r, st in calls:
+            last.setdefault(st["tool"], (r, st))
+        f["chips"] = [
+            {
+                "name": TOOLS[tid].name,
+                "lit": tid in last and last[tid][0] is f["run"],
+                "result": (last[tid][1].get("output") or last[tid][1]["text"])[:70] if tid in last else "",
+                "level": last[tid][1]["level"] if tid in last else "",
+            }
+            for tid in f["tools"]
+        ]
+
+
+@screens.get("")
+def automation(request: Request, db: Session = Depends(get_db)):
+    """The landing page: the five workflows drawn live from the agent's own record."""
+    now = demo.agent_now(db)
+    flows = workflows(db, now)
+    _light(flows, recent_runs(db, 300))
+    return show(request, "automation", flows=flows, day=agent_day(db, now), now=now)

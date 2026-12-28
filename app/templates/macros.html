@@ -68,3 +68,14 @@
 {% macro flags(list) %}
 {% if list %}<div class="warnbox" role="note"><p><b>{{ list | length }} thing{{ 's' if list | length != 1 }} to know before you confirm</b></p><ul>{% for f in list %}<li>{{ f }}</li>{% endfor %}</ul></div>{% endif %}
 {% endmacro %}
+
+{% macro test_mode() %}{% if demo_mode() %}
+<div class="demo-box">
+  <p><b>Test mode.</b> Days pass in seconds and sample students reply, so you can watch a whole drive. Never use with real students.</p>
+  <div class="actions"><button type="button" data-demo="load">Load sample data</button><button type="button" class="go" data-demo="day">Play next day</button></div>
+  <p id="importMsg" class="import-msg" role="status"></p>
+</div>
+<script src="/static/staff.js" defer></script>
+{% endif %}{% endmacro %}
+
+{% macro person() %}<svg class="person" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>{% endmacro %}

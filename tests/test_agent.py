@@ -202,7 +202,7 @@ def test_test_mode_plays_a_whole_drive(s):
 def test_panel_pages_and_imports(s):
     c = TestClient(__import__("app.main", fromlist=["app"]).app)
     auth = {"Authorization": "Basic " + base64.b64encode(b"staff:pw").decode()}
-    today = c.get("/panel", headers=auth)
+    today = c.get("/panel/today", headers=auth)
     assert today.status_code == 200 and "Possible fake job" in today.text and "Check the Nova Softech" in today.text
     assert c.get("/panel").status_code == 401
     for path in (
@@ -249,6 +249,10 @@ def test_panel_pages_and_imports(s):
     priya = app_of(s, "Priya Sharma").student
     story = c.get(f"/panel/students/{priya.id}", headers=auth)
     assert "Agent to Priya, on WhatsApp" in story.text and "Officer" not in story.text
+    flows = c.get("/panel", headers=auth)  # the landing page: the five workflows from the agent's record
+    assert "New mail in the placement inbox" in flows.text and "Approve who is invited" in flows.text
+    assert "waiting for you" in flows.text  # the QuickHire job still waits to be checked
+    assert 'class="step-chip lit' in flows.text and "Has not run yet" in flows.text  # no results uploaded yet
     assert c.post("/panel/run", headers=auth).json()["ok"]
 
 

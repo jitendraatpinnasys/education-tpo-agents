@@ -13,7 +13,12 @@
       const doc = new DOMParser().parseFromString(await res.text(), "text/html");
       const stats = document.querySelector(".stats");
       if (stats) stats.replaceWith(doc.querySelector(".stats"));
+      const before = [...main.querySelectorAll("[data-run]")].map((r) => r.dataset.run);
       main.replaceChildren(...doc.getElementById("live").childNodes);
+      // A workflow that ran since the last look plays once: the row glows, a dot travels, its tools light in order.
+      main.querySelectorAll("[data-run]").forEach((r, i) => {
+        if (r.dataset.run && r.dataset.run !== before[i]) r.classList.add("fresh");
+      });
       open.forEach((id) => document.getElementById(id)?.setAttribute("open", ""));
     } catch {
       /* offline for a moment: try again next time */

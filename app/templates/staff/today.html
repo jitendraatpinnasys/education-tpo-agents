@@ -28,13 +28,7 @@
     <p class="card muted">No drive is running. Confirm a job and approve its list to start one.</p>
     {% endfor %}
 
-    {% if demo_mode() %}
-    <div class="demo-box">
-      <p><b>Test mode.</b> Days pass in seconds and sample students reply, so you can watch a whole drive. Never use with real students.</p>
-      <div class="actions"><button type="button" data-demo="load">Load sample data</button><button type="button" class="go" data-demo="day">Play next day</button></div>
-      <p id="importMsg" class="import-msg" role="status"></p>
-    </div>
-    {% endif %}
+    {{ m.test_mode() }}
   </section>
 
   <aside class="card side-col" aria-labelledby="did">
@@ -50,5 +44,4 @@
     <a href="/panel/agent/activity" class="more">See every step</a>
   </aside>
 </div>
-{% if demo_mode() %}<script src="/static/staff.js" defer></script>{% endif %}
 {% endblock %}

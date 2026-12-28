@@ -9,7 +9,8 @@ The panel is written for placement staff, in plain words. Each screen answers on
 
 | Screen | URL | What it answers |
 |---|---|---|
-| Today | `/panel` | What needs me today, which drives are running, what the agent did today |
+| Live workflows | `/panel` | How the agent is working right now: the five things that start it (a job mail, a confirmed job, the daily check, a student's reply, uploaded results), the tools each one uses with what they last found, and where it stops for a person. A row lights up when it runs (the page refreshes every 10 seconds). |
+| Needs you | `/panel/today` | What needs me today, which drives are running, what the agent did today |
 | Job mails | `/panel/mails`, `/panel/jobs/{id}` | Which mails carried a job; is this job right (the mail beside what the agent read, warnings, correct a value, confirm) |
 | Drives | `/panel/drives`, `/panel/drives/{id}` | Where a drive stands (seven stages), who has not replied, who registered, who is not going and why, what the agent does next; approve the list, upload results |
 | Students | `/panel/students`, `/panel/students/{id}` | Each student's profile and the whole story: every message and step in order |
@@ -106,10 +107,10 @@ python -m app.worker          # the main agent's routine every 15 minutes: inbox
 
 ## Try a whole drive in minutes
 
-Set `DEMO_MODE=true` (test databases only, never with real students). On **Today** press
+Set `DEMO_MODE=true` (test databases only, never with real students). On **Live workflows** or **Needs you** press
 **Load sample data**: 12 students, a practice bank and a sample inbox of three mails (a real job with its
 description attached as a Word file, a mail that is not a job, and a job that asks students for a fee).
-The agent reads the inbox. Press **Check the job** and confirm the Nova Softech job, approve the list on the drive page, then on Today press
+The agent reads the inbox. Press **Check the job** and confirm the Nova Softech job, approve the list on the drive page, then press
 **Play next day** again and again. Sample
 students register, skip or stay silent, answer practice and the mock interview; after the drive date the
 results come in. Every tool runs at least once.

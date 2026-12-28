@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% import "macros.html" as m with context %}
+{% block title %}Live workflows{% endblock %}
+{% block main %}
+<section class="hello">
+  <div>
+    <h1 class="big">How the agent is working right now</h1>
+    <p class="muted">Five things start it. A row lights up when it runs, and each tool shows what it found. It stops where a person must decide.</p>
+  </div>
+  <a class="button" href="/panel/today">Needs you{% set w = flows | sum(attribute="waiting") %}{% if w %} · {{ w }}{% endif %}</a>
+</section>
+<div class="flows">
+  <p class="flow-head" aria-hidden="true"><span>What starts it</span><span>What the agent does</span><span>Where it ends</span></p>
+  {% for f in flows %}
+  <article class="flow{{ ' flow-wait' if f.run and f.run.status == 'waiting' }}" data-run="{{ f.run.id if f.run else '' }}" aria-labelledby="fl{{ loop.index }}">
+    <div class="flow-start start-{{ f.kind }}">
+      <p class="flow-tag">{{ {"auto": "Starts by itself", "time": "On a clock", "you": "Started by you"}[f.kind] }}</p>
+      <h2 id="fl{{ loop.index }}">{{ f.starts }}</h2>
+      <p>{{ f.how }}</p>
+      <p class="flow-live">{{ f.live }}</p>
+    </div>
+    <span class="flow-arrow" aria-hidden="true"><i></i></span>
+    <div class="flow-does">
+      <p class="flow-tag">{{ f.does }}</p>
+      <ol class="chips-run">
+        {% for c in f.chips %}
+        <li class="step-chip{{ ' lit' if c.lit }}{{ ' ' ~ c.level if c.level in ('warn', 'error', 'blocked') }}" style="--i: {{ loop.index0 }}"><b>{{ c.name }}</b>{% if c.result %}<span>{{ c.result }}</span>{% endif %}</li>
+        {% endfor %}
+      </ol>
+      <p class="flow-when">{% if f.run %}Last ran {{ f.run.started_at | date("%-d %b, %H:%M") }}{% if f.run.application %} · {{ f.run.application.student.name }}{% elif f.run.job %} · {{ f.run.job.company }}{% endif %}{% else %}Has not run yet{% endif %}</p>
+    </div>
+    <span class="flow-arrow" aria-hidden="true"><i></i></span>
+    <div class="flow-end{{ ' end-wait' if f.end == 'Stops for you' }}">
+      <p class="flow-tag">{% if f.end == 'Stops for you' %}{{ m.person() }}{% endif %}{{ f.end }}</p>
+      <h2>{{ f.end_line }}</h2>
+      {% if f.waiting %}<p><a href="/panel/today"><b>{{ f.waiting }} waiting for you</b></a></p>{% endif %}
+    </div>
+  </article>
+  {% endfor %}
+</div>
+<section class="strip" aria-labelledby="stripH">
+  <h2 id="stripH">Today, in plain words</h2>
+  <ol>
+    {% for d in day %}<li><span class="time">{{ d.time }}</span> <b>{{ d.who }}</b> {{ d.text }}</li>{% else %}<li class="muted">Nothing yet today.</li>{% endfor %}
+  </ol>
+</section>
+{{ m.test_mode() }}
+{% endblock %}

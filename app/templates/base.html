@@ -12,7 +12,7 @@
   <div class="bar">
     <p class="brand">Placement Cell</p>
     <nav class="tabs" aria-label="Main">
-      {% for key, label, href in [("today", "Today", "/panel"), ("drives", "Drives", "/panel/drives"), ("students", "Students", "/panel/students"), ("mails", "Job mails", "/panel/mails"), ("report", "Reports", "/panel/report"), ("agent", "Agent details", "/panel/agent")] %}
+      {% for key, label, href in [("automation", "Live workflows", "/panel"), ("today", "Needs you", "/panel/today"), ("drives", "Drives", "/panel/drives"), ("students", "Students", "/panel/students"), ("mails", "Job mails", "/panel/mails"), ("report", "Reports", "/panel/report"), ("agent", "Agent details", "/panel/agent")] %}
       <a href="{{ href }}" class="{{ 'on' if section == key }}"{% if section == key %} aria-current="page"{% endif %}>{{ label }}</a>
       {% endfor %}
     </nav>

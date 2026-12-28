@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from app.agent import loop
 from app.agent import main as main_agent
+from app.agent.registry import Run
 from app.config import settings
 from app.models import AgentRun, Application, Job, Question
 
@@ -229,5 +230,7 @@ def play_day(db: Session) -> dict:
     for job in db.scalars(select(Job).where(Job.status == "confirmed", Job.drive_date < now.date())):
         results += _results(db, job, now)
         job.status = "closed"
+    # The clock is the agent's last moment of work, so a quiet day must leave a mark or the next day repeats it.
+    Run(db, "Test day", now=now).finish(f"Test mode moved to {now:%d %b}")
     db.commit()
     return {"day": now.date().isoformat(), "checks": checks, "results": results}

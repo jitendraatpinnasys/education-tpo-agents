@@ -219,7 +219,7 @@ def review(rid: int, db: Session = Depends(get_db)):
     """Old links: a decision lives on its job or drive page now."""
     r = db.get(AgentRun, rid)
     if not r or not r.job:
-        return RedirectResponse("/panel", status_code=303)
+        return RedirectResponse("/panel/today", status_code=303)
     kind = (r.pending or {}).get("kind")
     return RedirectResponse(f"/panel/{'jobs' if kind == 'confirm_job' else 'drives'}/{r.job_id}", status_code=303)
 
@@ -238,17 +238,17 @@ async def review_submit(rid: int, request: Request, db: Session = Depends(get_db
     if r and r.pending:
         picks = {a.id: f"pick-{a.id}" in form for a in r.job.applications}
         loop.decide(db, r, True, by, demo.agent_now(db), picks, str(form.get("note", ""))[:300])
-    return RedirectResponse(f"/panel/drives/{r.job_id}" if r else "/panel", status_code=303)
+    return RedirectResponse(f"/panel/drives/{r.job_id}" if r else "/panel/today", status_code=303)
 
 
 @panel.post("/runs/{rid}/{choice}")
 def decide(rid: int, choice: str, db: Session = Depends(get_db), by: str = Depends(staff)):
     r = db.get(AgentRun, rid)
     if not r or choice not in ("approve", "decline"):
-        return RedirectResponse("/panel", status_code=303)
+        return RedirectResponse("/panel/today", status_code=303)
     loop.decide(db, r, choice == "approve", by, demo.agent_now(db))
     return RedirectResponse(
-        f"/panel/drives/{r.job_id}" if choice == "approve" and r.job_id else "/panel", status_code=303
+        f"/panel/drives/{r.job_id}" if choice == "approve" and r.job_id else "/panel/today", status_code=303
     )
 
 

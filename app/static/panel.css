@@ -178,7 +178,7 @@ td.num { color: var(--muted); font-variant-numeric: tabular-nums; white-space: n
 }
 
 @media (prefers-reduced-motion: reduce) {
-  * { animation: none !important; }
+  * { animation: none; }
 }
 
 /* ---------- staff screens: Today, Job mails, Drives, Students ---------- */
@@ -258,7 +258,60 @@ a.danger { border-color: #e3a99b; color: var(--red); }
 .ev-who { color: var(--muted); font-size: 12px; font-weight: 700; }
 .ev-agent .ev-who { color: var(--teal); }
 
+.flows { display: grid; gap: 16px; }
+.flow-head, .flow { display: grid; grid-template-columns: minmax(0, 3fr) 40px minmax(0, 4fr) 40px minmax(0, 3fr); align-items: stretch; margin: 0; }
+.flow-head { color: var(--muted); font-size: 13px; font-weight: 700; }
+.flow-head span:nth-child(2) { grid-column: 3; }
+.flow-head span:nth-child(3) { grid-column: 5; }
+.flow > div { display: grid; align-content: start; gap: 4px; padding: 16px 18px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); }
+.flow h2 { font-size: 17px; line-height: 1.35; }
+.flow p { margin: 0; font-size: 14px; }
+.flow .flow-tag { font-size: 12px; font-weight: 700; color: var(--muted); }
+.flow-live { font-weight: 700; color: var(--teal); }
+.flow > .start-auto { border-color: #a9d3c4; background: var(--teal-t); }
+.flow > .start-you { border-color: #e8c48d; background: var(--gold-t); }
+.start-you .flow-tag, .start-you .flow-live { color: #8a5207; }
+.flow > .flow-does { background: var(--green); border-color: var(--green); color: #f3f5f2; }
+.flow-does p { color: #c9d6d1; }
+.flow-does .flow-tag { font-size: 14px; color: #f3f5f2; }
+.chips-run { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 2px; padding: 0; list-style: none; }
+.step-chip { display: grid; max-width: 100%; padding: 6px 10px; border: 1px dashed #4c6a63; border-radius: 8px; color: #9fb3ad; font-size: 13px; }
+.step-chip span { overflow: hidden; color: #8fa7a0; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.step-chip.lit { border: 1px solid #5fd19b; background: #21423c; color: #fff; }
+.step-chip.lit span { color: #c9d6d1; }
+.step-chip.warn.lit, .step-chip.blocked.lit { border-color: var(--gold); }
+.step-chip.error.lit { border-color: #ff9b86; }
+.flow-when { font-size: 13px; }
+.flow-arrow i { position: absolute; top: -3px; left: 0; width: 8px; height: 8px; border-radius: 50%; background: var(--gold); opacity: 0; }
+.fresh > div { animation: glow 1.6s ease-out; }
+.fresh .flow-arrow i { animation: travel .8s ease-in-out 2; }
+.fresh .step-chip.lit { animation: light .5s ease-out both; animation-delay: calc(.8s + var(--i) * .45s); }
+.flow-wait .end-wait { outline: 2px solid var(--red); outline-offset: 2px; }
+.person { vertical-align: -4px; margin-right: 6px; }
+.strip { display: grid; gap: 8px; padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); }
+.strip h2 { font-size: 15px; }
+.strip ol { display: flex; gap: 8px 24px; overflow-x: auto; margin: 0; padding: 0 0 4px; list-style: none; font-size: 14px; }
+.strip li { flex: 0 0 auto; white-space: nowrap; }
+
+@keyframes glow { from { box-shadow: 0 0 0 4px #f2a93b80; } }
+
+@keyframes travel { from { left: 0; opacity: 1; } to { left: 100%; opacity: 1; } }
+
+@keyframes light { from { border-color: #4c6a63; background: transparent; color: #9fb3ad; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .fresh > div, .fresh .flow-arrow i, .fresh .step-chip.lit { animation: none; }
+}
+.flow > .end-wait { border-color: #f0c9bf; background: #fff8f6; }
+.end-wait .flow-tag { color: var(--red); }
+.flow-arrow { place-self: center; width: 24px; height: 2px; background: #7a8783; position: relative; }
+.flow-arrow::after { content: ""; position: absolute; right: -2px; top: -5px; border: 6px solid transparent; border-left-color: #7a8783; border-right: 0; }
+
 @media (width < 760px) {
+  .flow, .flow-head { grid-template-columns: minmax(0, 1fr); }
+  .flow-head { display: none; }
+  .flow-arrow { width: 2px; height: 20px; }
+  .flow-arrow::after { right: -5px; top: auto; bottom: -2px; border: 6px solid transparent; border-top-color: #7a8783; border-bottom: 0; }
   .counts, .lanes, .stages { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .facts-grid { grid-template-columns: minmax(0, 1fr); }
 }

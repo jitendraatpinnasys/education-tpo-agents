@@ -1,27 +1,24 @@
-"""Background worker: runs every due daily check, then sleeps. python -m app.worker"""
+"""Background worker: runs the main agent's routine (inbox, daily checks, staff reminders), then sleeps.
+python -m app.worker"""
 
 import logging
 import time
 from datetime import datetime
 
 from app import db
-from app.agent import loop
+from app.agent import main as main_agent
 
 log = logging.getLogger("worker")
 
 
-def run_once() -> int:
+def run_once() -> dict:
     s = db.session()
     try:
-        now = datetime.now()
-        done = 0
-        for a in loop.due_applications(s, now):
-            try:
-                done += loop.daily_check(s, a, now) is not None
-            except Exception:  # one student's failure must not stop the others
-                s.rollback()
-                log.exception("daily check failed for application %s", a.id)
-        return done
+        return main_agent.tick(s, datetime.now())
+    except Exception:  # a bad night must not stop the worker
+        s.rollback()
+        log.exception("routine failed")
+        return {}
     finally:
         s.close()
 
@@ -30,8 +27,8 @@ def main(every_seconds: int = 900):
     logging.basicConfig(level=logging.INFO)
     db.init()
     while True:
-        if n := run_once():
-            log.info("ran %s daily checks", n)
+        if (out := run_once()) and any(out.values()):
+            log.info("routine: %s", out)
         time.sleep(every_seconds)
 
 

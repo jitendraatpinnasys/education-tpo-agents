@@ -1,6 +1,6 @@
 """Load the sample college so the panel has something to show.
 
-python -m scripts.seed_demo            sample students, practice bank and a job description waiting for the officer
+python -m scripts.seed_demo            sample students, practice bank, and the sample inbox read by the main agent
 python -m scripts.seed_demo --days 8   also confirm the job, approve the list and play eight days of the drive
 
 It refuses to run on a database that already has students.
@@ -13,7 +13,7 @@ from sqlalchemy import func, select
 
 from app import db, demo
 from app.agent import loop
-from app.models import AgentRun, Student
+from app.models import AgentRun, Job, Student
 
 
 def main():
@@ -27,7 +27,7 @@ def main():
     start = datetime.combine(datetime.now().date() - timedelta(days=args.days), time(10))
     demo.load(s, start)
     if args.days:
-        job_run = s.scalar(select(AgentRun).where(AgentRun.status == "waiting"))
+        job_run = s.scalar(select(AgentRun).join(Job).where(AgentRun.status == "waiting", Job.company.like("Nova%")))
         loop.decide(s, job_run, True, "Demo officer", start)
         loop.decide(s, job_run, True, "Demo officer", start)  # the same run now waits for the list
         for _ in range(args.days):

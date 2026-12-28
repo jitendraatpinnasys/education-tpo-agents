@@ -119,6 +119,9 @@ td.num { color: var(--muted); font-variant-numeric: tabular-nums; white-space: n
 .import-form { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
 .import-form label, .actions .wide { display: grid; gap: 4px; font-size: 14px; font-weight: 700; }
 .import-form[hidden] { display: none; }
+.flags { margin: 8px 0; padding: 12px 12px 12px 32px; border: 1px solid var(--gold); border-radius: 10px; background: var(--gold-t); color: #7a4d0c; font-weight: 700; }
+.facts { margin-block: 8px; }
+.jd { max-height: 260px; overflow: auto; padding: 12px; border-radius: 10px; background: var(--bg); font: 14px/1.5 ui-monospace, monospace; white-space: pre-wrap; }
 .import-form .muted { flex-basis: 100%; margin: 0; }
 .wide { flex: 1 1 100%; }
 .demo-box { display: grid; gap: 8px; padding: 12px var(--gap); border: 2px dashed var(--gold); border-radius: var(--radius); background: var(--gold-t); }

@@ -32,6 +32,16 @@ class Settings(BaseSettings):
     whatsapp_template: str = "placement_update"  # approved template for outside the 24-hour window
     whatsapp_template_lang: str = "en"
 
+    # Where job descriptions arrive. off: only the panel and API. imap: the placement mailbox (for Gmail,
+    # an app password). folder: .eml files in mail_folder, for tests; each file is read once.
+    mail_mode: str = "off"  # off | imap | folder
+    imap_host: str = ""
+    imap_port: int = 993
+    imap_user: str = ""
+    imap_password: str = ""
+    imap_folder: str = "INBOX"
+    mail_folder: str = "var/inbox"
+
     # Shows "Play next day" on the flow page so a whole drive can be tested in minutes, with sample
     # students replying. Never turn this on with real students.
     demo_mode: bool = False

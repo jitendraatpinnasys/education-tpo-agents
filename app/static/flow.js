@@ -10,14 +10,16 @@
 
   // Where each tool sits, and the arrows between them.
   const POS = {
-    student_reader: [100, 100], profile_reader: [345, 100], readiness_audit: [1080, 100],
+    mail_reader: [100, 100], company_intel: [345, 100], student_reader: [590, 100], profile_reader: [835, 100], readiness_audit: [1080, 100],
     jd_reader: [100, 280], eligibility: [345, 280], matcher: [590, 280], shortlist: [835, 280], whatsapp: [1080, 280],
     drive_reminder: [100, 460], follow_up: [345, 460], prep_coach: [590, 460], mock_interview: [835, 460], reply_reader: [1080, 460],
     report_builder: [100, 640], offer_verifier: [345, 640], outcome_recorder: [590, 640], practice_checker: [835, 640], mentor_alert: [1080, 640],
   };
   const EDGES = {
-    "student_reader>profile_reader": "M100 100H345", "profile_reader>matcher": "M345 100H590V280",
-    "jd_reader>eligibility": "M100 280H345", "eligibility>matcher": "M345 280H590",
+    "mail_reader>jd_reader": "M100 100V280", "jd_reader>company_intel": "M100 280H222V100H345",
+    "company_intel>eligibility": "M345 100V280",
+    "student_reader>profile_reader": "M590 100H835", "profile_reader>matcher": "M835 100V190H590V280",
+    "eligibility>matcher": "M345 280H590",
     "matcher>shortlist": "M590 280H835", "shortlist>whatsapp": "M835 280H1080",
     "whatsapp>reply_reader": "M1080 280V460", "reply_reader>whatsapp": "M1080 460V280",
     "reply_reader>mock_interview": "M1080 460H835", "reply_reader>practice_checker": "M1080 460V540H835V640",
@@ -216,7 +218,7 @@
       const on = c === chip;
       c.classList.toggle("on", on);
       c.setAttribute("aria-pressed", on);
-      document.querySelector(`[data-import="${c.dataset.show}"]`).hidden = !on;
+      document.querySelectorAll(`[data-import="${c.dataset.show}"]`).forEach((f) => { f.hidden = !on; });
     });
     msg.textContent = "";
   }));
@@ -243,7 +245,7 @@
     try {
       const res = await fetch(`/panel/demo/${b.dataset.demo}`, { method: "POST", credentials: "same-origin" });
       const out = await res.json();
-      if (b.dataset.demo === "load") show(out.loaded ? "Sample students, practice bank and a job description loaded. Confirm the job in the box on the right." : "Sample data is already loaded.", true);
+      if (b.dataset.demo === "load") show(out.loaded ? "Sample students, practice bank and three sample mails loaded. The agent read the inbox: check each job (box on the right, or Agent activity)." : "Sample data is already loaded.", true);
       else show(`${out.day}: ${out.checks} daily checks${out.results ? `, results for ${out.results} students` : ""}. Watch below.`, true);
       fresh();
     } catch {

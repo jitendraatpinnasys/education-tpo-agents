@@ -10,6 +10,7 @@ from datetime import date, datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.agent import intel  # noqa: F401  (registers the intelligence tools)
 from app.agent import tools as t
 from app.agent.registry import Run, tool
 from app.config import settings
@@ -60,8 +61,7 @@ def import_students(db: Session, rows: list[dict], now: datetime | None = None) 
     run = Run(db, "Student list imported", now=now)
     run.see(f"A student list with {len(rows)} rows")
     for s in run.call("student_reader", f"{len(rows)} rows", db, rows):
-        if s.resume_text:
-            run.call("profile_reader", f"Resume of {s.name}", s)
+        run.call("profile_reader", f"Profile of {s.name}", s)
     run.finish("Student list saved")
     db.commit()
     return run.row
@@ -70,14 +70,22 @@ def import_students(db: Session, rows: list[dict], now: datetime | None = None) 
 # ---------- a job ----------
 
 
-def new_job(db: Session, text: str, typed: dict, now: datetime | None = None) -> AgentRun:
-    """A job description arrives. It becomes a draft that the placement officer confirms."""
-    run = Run(db, "Job description received", now=now)
-    run.see(f"A job description of {len(text.split())} words")
+def new_job(
+    db: Session, text: str, typed: dict, now: datetime | None = None, source: str = "panel", mail=None
+) -> AgentRun:
+    """A job description arrives (from the inbox, the panel or the API). The agent reads it, looks up the
+    company, and makes a draft that the placement officer confirms."""
+    run = Run(db, "Job mail received" if mail else "Job description received", now=now)
+    run.see(f"Mail from {mail.sender}: “{mail.subject}”" if mail else f"A job description of {len(text.split())} words")
     job = run.call("jd_reader", "Read the criteria and dates", db, text, typed)
-    run.row.job_id = job.id
+    job.source, run.row.job_id = source, job.id
+    if mail:
+        job.source_ref, job.mail_from = mail.ref, mail.sender
+    found = run.call("company_intel", f"Look up {job.company}", db, job, run.now)
     if job.missing:
-        run.think(f"The text does not state {', '.join(job.missing)}. The officer must fill or accept that.")
+        run.think(f"The text does not state the {t.missing_words(job.missing)}. The officer must check that.")
+    for flag in found["flags"]:
+        run.think(f"Warning for the officer: {flag}.")
     run.wait(
         {"tool": "jd_reader", "kind": "confirm_job", "job_id": job.id}, "Waiting for the officer to confirm the job"
     )

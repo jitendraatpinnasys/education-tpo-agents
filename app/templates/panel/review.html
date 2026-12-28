@@ -1,17 +1,35 @@
 {% extends "base.html" %}
-{% block title %}Review the list{% endblock %}
+{% import "macros.html" as m with context %}
+{% block title %}{{ "Review the list" if kind == "shortlist" else "Confirm the job" }}{% endblock %}
 {% block main %}
+{% set i = job.intel or {} %}
 <section class="card">
   <p class="lbl">Placement officer decides</p>
   <h2>{{ job.company }}, {{ job.role }}</h2>
-  <p class="muted">Rules from the job description: {{ describe(job.criteria) }}{% if job.missing %} · Not stated: {{ job.missing | join(", ") }}{% endif %}.
-    Apply by {{ job.deadline or "not set" }} · Drive {{ job.drive_date or "not set" }}{% if job.venue %} at {{ job.venue }}{% endif %}.</p>
+  <p class="muted small">{% if job.source == "mail" %}From the inbox: {{ job.mail_from }}{% else %}Typed in the panel{% endif %} · Apply by {{ job.deadline or "not set" }} · Drive {{ job.drive_date or "not set" }}{% if job.venue %} at {{ job.venue }}{% endif %}</p>
+  {% if i.flags %}
+  <ul class="flags" aria-label="Warnings">{% for f in i.flags %}<li>{{ f }}</li>{% endfor %}</ul>
+  {% endif %}
+  <dl class="io facts">
+    <dt>Rules read</dt><dd>{{ describe(job.criteria) }}{% if job.missing %} · <b>not stated:</b> {{ missing_words(job.missing) }}{% endif %}</dd>
+    <dt>Offer</dt><dd>{{ i.job_type or "–" }}{% if i.ctc %} · CTC {{ i.ctc }}{% endif %}{% if i.stipend %} · stipend {{ i.stipend }}{% endif %}{% if i.location %} · {{ i.location }}{% endif %}{% if i.bond %} · bond {{ i.bond }}{% endif %}</dd>
+    <dt>Rounds</dt><dd>{{ (i.rounds or []) | join(", ") or "not stated" }}</dd>
+    {% set h = i.history or {} %}
+    <dt>With this college</dt><dd>{% if h.drives %}{{ h.drives }} earlier drives, last on {{ h.last_drive or "–" }}: {{ h.invited }} invited, {{ h.selected }} selected, {{ h.verified_offers }} verified offers{% else %}First drive with this college{% endif %}</dd>
+  </dl>
+  {% if kind == "confirm_job" %}
+  <details><summary>The text the agent read</summary><pre class="jd">{{ job.description }}</pre></details>
+  <p class="muted">Confirming lets the agent check every student against these rules. Nothing is sent to students until you approve the list.</p>
+  {{ m.confirm_buttons(run) }}
+  {% else %}
   <p class="muted">Eligible students are ticked. Students with unknown facts are not: tick them only if you have checked. Only ticked students are invited, and only after you press Approve.</p>
+  {% endif %}
 </section>
+{% if kind == "shortlist" %}
 <form method="post" action="/panel/review/{{ run.id }}">
   <div class="card scroll">
     <table>
-      <thead><tr><th>Invite</th><th>Student</th><th>Branch</th><th>CGPA</th><th>Backlogs</th><th>Eligibility</th><th>Why</th><th>Skills</th></tr></thead>
+      <thead><tr><th>Invite</th><th>Student</th><th>Branch</th><th>CGPA</th><th>Backlogs</th><th>Eligibility</th><th>Why</th><th>Skills</th><th>Profile</th></tr></thead>
       <tbody>
         {% for a in apps %}{% set s = a.student %}
         <tr>
@@ -23,6 +41,7 @@
           <td><span class="st elig-{{ a.eligible }}">{{ {"yes": "Eligible", "no": "Not eligible", "unknown": "Unknown"}[a.eligible] }}</span></td>
           <td class="small">{{ a.reasons | join("; ") }}</td>
           <td class="small">{% if a.match.score is not none %}<b>{{ a.match.score }}%</b> · has {{ a.match.matched | join(", ") or "none" }}{% if a.match.missing %} · missing {{ a.match.missing | join(", ") }}{% endif %}{% else %}–{% endif %}</td>
+          <td class="small"><b>{{ s.profile.completeness if s.profile.completeness is not none else "–" }}%</b>{% if s.profile.gaps %}<br>{{ s.profile.gaps | join("; ") }}{% endif %}</td>
         </tr>
         {% endfor %}
       </tbody>
@@ -33,4 +52,5 @@
     <button class="go">Approve and invite the ticked students</button>
   </div>
 </form>
+{% endif %}
 {% endblock %}

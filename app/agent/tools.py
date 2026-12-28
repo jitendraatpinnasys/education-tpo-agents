@@ -34,6 +34,18 @@ BRANCHES = {
     "CE": ("CE", "CIVIL"),
 }
 CRITERIA = ("branches", "min_cgpa", "max_backlogs", "grad_year")
+CRITERIA_WORDS = {
+    "branches": "branches",
+    "min_cgpa": "minimum CGPA",
+    "max_backlogs": "backlog rule",
+    "grad_year": "batch",
+}
+
+
+def missing_words(keys: list[str]) -> str:
+    return ", ".join(CRITERIA_WORDS[k] for k in keys)
+
+
 OUTCOMES = {"attended", "absent", "shortlisted", "rejected", "selected", "offer"}
 
 
@@ -95,30 +107,80 @@ def student_reader(db: Session, rows: list[dict]):
     return saved, f"{len(saved)} students saved{note}", "warn" if unknown else "ok"
 
 
+PROFILE_PARTS = {
+    "projects": r"projects?\s*[:\-]\s*([^.\n]+)",
+    "internships": r"((?:internship|intern|trainee)\b[^.\n]*)",
+    "certifications": r"((?:certifi\w*|course)\b[^.\n]*)",
+}
+# What a complete profile has, and what each part is worth out of 100.
+PROFILE_WEIGHTS = (
+    ("resume", 25, "No resume"),
+    ("skills", 20, "Fewer than three skills shown"),
+    ("projects", 20, "No project described"),
+    ("internships", 15, "No internship or training"),
+    ("certifications", 10, "No certification"),
+    ("facts", 5, "CGPA or backlogs unknown"),
+    ("contact", 5, "No WhatsApp number or consent"),
+)
+
+
+def profile_score(s: Student) -> tuple[int, list[str]]:
+    p = s.profile or {}
+    have = {
+        "resume": bool((s.resume_text or "").strip()),
+        "skills": len(s.skills) >= 3,
+        "projects": bool(p.get("projects")),
+        "internships": bool(p.get("internships")),
+        "certifications": bool(p.get("certifications")),
+        "facts": s.cgpa is not None and s.active_backlogs is not None,
+        "contact": bool(s.phone and s.consent),
+    }
+    score = sum(w for k, w, _ in PROFILE_WEIGHTS if have[k])
+    return score, [gap for k, _, gap in PROFILE_WEIGHTS if not have[k]]
+
+
+def _quoted(items, key: str, text: str) -> list[dict]:
+    """Keep only what a model found with a quote that is really in the text."""
+    return [
+        {key: str(o[key])[:120], "source": o["source"]}
+        for o in items or []
+        if isinstance(o, dict) and o.get(key) and _found(o.get("source", ""), text)
+    ]
+
+
+def _parts_by_rules(text: str) -> dict:
+    return {
+        part: [{"title": m.strip()[:120], "source": m.strip()} for m in re.findall(pat, text, re.I)]
+        for part, pat in PROFILE_PARTS.items()
+    }
+
+
 @tool(
     "profile_reader",
     "Profile reader",
     "ai",
-    "Lists the skills a resume shows, each with the words that show it. Never adds a skill that is not there.",
-    "Resume text",
-    "Skills with their source words, marked not verified",
+    "Reads a resume into skills, projects, internships and certifications, each with the words that show it, "
+    "and scores how complete the profile is. Never adds anything that is not there.",
+    "Resume text and the student record",
+    "Profile with quotes, a completeness score out of 100 and what is missing",
     ("matcher",),
 )
 def profile_reader(student: Student):
     text, note = student.resume_text or "", ""
-    if not text.strip():
-        return [], f"{student.name}: no resume yet", "warn"
-    try:
-        out = llm.write_json("resume", text=text[:6000])
-        skills = [
-            {"skill": str(o["skill"])[:60], "source": o["source"], "verified": False}
-            for o in out
-            if isinstance(o, dict) and o.get("skill") and _found(o.get("source", ""), text)
-        ]
-    except llm.ModelUnavailable:
-        skills, note = _skill_hits(text), NO_MODEL
-    student.skills = skills
-    return skills, f"{student.name}: {', '.join(s['skill'] for s in skills) or 'no skills found'}{note}", "ok"
+    if text.strip():
+        try:
+            out = llm.write_json("resume", text=text[:6000])
+            skills = [{**x, "verified": False} for x in _quoted(out.get("skills"), "skill", text)]
+            parts = {k: _quoted(out.get(k), "title", text) for k in PROFILE_PARTS}
+        except llm.ModelUnavailable:
+            skills, parts, note = _skill_hits(text), _parts_by_rules(text), NO_MODEL
+        student.skills = skills
+        student.profile = parts
+    score, gaps = profile_score(student)
+    student.profile = {**(student.profile or {}), "completeness": score, "gaps": gaps}
+    found = ", ".join(f"{len(student.profile.get(k) or [])} {k}" for k in PROFILE_PARTS)
+    what = f"{len(student.skills)} skills, {found}" if text.strip() else "no resume yet"
+    return student.profile, f"{student.name}: {what}; profile {score}% complete{note}", "ok" if score >= 60 else "warn"
 
 
 def _date(text: str) -> date | None:
@@ -135,14 +197,18 @@ def _date(text: str) -> date | None:
 def _read_jd_by_rules(text: str) -> dict:
     """Without a model: plain patterns. Anything they do not find stays missing for the officer."""
 
-    def line(pattern: str) -> str:
-        return next((ln for ln in text.splitlines() if re.search(pattern, ln, re.I)), "")
+    def line(pattern: str, need: str = ".") -> str:
+        """The first line that names the thing and also holds a value for it."""
+        return next((ln for ln in text.splitlines() if re.search(pattern, ln, re.I) and re.search(need, ln, re.I)), "")
+
+    dated = r"\d{4}-\d{2}-\d{2}|\d{1,2}\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*\s+\d{4}"
+    branch_names = "|".join(rf"\b{n}\b" for names in BRANCHES.values() for n in names)
 
     cg = re.search(r"(\d{1,2}(?:\.\d+)?)\s*(?:CGPA|CPI)|(?:CGPA|CPI)\D{0,25}(\d{1,2}(?:\.\d+)?)", text, re.I)
     year = re.search(
         r"\b(20[2-3]\d)\s*(?:batch|pass|graduat)|(?:batch|pass\w*|graduat\w*)\D{0,15}(20[2-3]\d)", text, re.I
     )
-    bl, branch_line = line(r"backlog"), line(r"branch|eligible|B\.?Tech|B\.?E\b")
+    bl, branch_line = line(r"backlog"), line(r"branch|eligib|B\.?Tech|B\.?E\b", branch_names)
     backlogs = None
     if re.search(r"\b(no|zero|nil)\b", bl, re.I):
         backlogs = 0
@@ -163,8 +229,8 @@ def _read_jd_by_rules(text: str) -> dict:
         "max_backlogs": backlogs,
         "grad_year": int(year[1] or year[2]) if year else None,
         "skills": [h["skill"] for h in _skill_hits(text)],
-        "deadline": _date(line(r"deadline|last date|apply by")),
-        "drive_date": _date(line(r"drive|interview date|test date")),
+        "deadline": _date(line(r"deadline|last date|apply by", dated)),
+        "drive_date": _date(line(r"drive|interview date|test date", dated)),
         "venue": field("venue"),
     }
 
@@ -209,7 +275,7 @@ def jd_reader(db: Session, text: str, typed: dict):
     db.add(job)
     db.flush()
     level = "warn" if job.missing else "ok"
-    missing = f"; not stated: {', '.join(job.missing)}" if job.missing else ""
+    missing = f"; not stated: {missing_words(job.missing)}" if job.missing else ""
     return job, f"{job.company}, {job.role}: {describe(criteria)}{missing}{note}", level
 
 

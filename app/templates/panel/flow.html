@@ -26,6 +26,10 @@
     <label>Venue <input name="venue"></label>
     <button class="go">Read the job</button>
   </form>
+  <form class="import-form" data-import="job" action="/panel/run" hidden>
+    <p class="muted">Jobs normally arrive by mail: the agent reads the placement inbox every few minutes. Check it now:</p>
+    <button>Check the inbox now</button>
+  </form>
   <form class="import-form" data-import="outcomes" action="/panel/import/outcomes" hidden>
     <p class="muted">CSV: roll, outcome (attended, absent, shortlisted, rejected, selected, offer), feedback, offer_letter. An offer counts as a placement only with an offer letter.</p>
     <label>Drive <select name="job_id" required>{% for j in jobs %}<option value="{{ j.id }}">{{ j.company }}, {{ j.role }}</option>{% else %}<option value="">No confirmed drives yet</option>{% endfor %}</select></label>

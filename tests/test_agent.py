@@ -7,10 +7,11 @@ from sqlalchemy import select
 
 from app import db, demo
 from app.agent import loop
+from app.agent import main as main_agent
 from app.agent.registry import TOOLS
 from app.config import settings
 from app.db import Base
-from app.models import AgentRun, Application, Job, Student
+from app.models import AgentRun, Application, Company, Job, Student
 
 START = datetime.combine(datetime.now().date() - timedelta(days=12), time(10))
 
@@ -22,6 +23,7 @@ def s(monkeypatch, tmp_path):
     monkeypatch.setenv("PANEL_USER", "staff")
     monkeypatch.setenv("PANEL_PASSWORD", "pw")
     monkeypatch.setenv("DEMO_MODE", "true")
+    monkeypatch.setenv("MAIL_FOLDER", str(tmp_path / "inbox"))
     settings.cache_clear()
     engine = db.init(f"sqlite:///{tmp_path}/t.db")
     Base.metadata.create_all(engine)
@@ -33,7 +35,8 @@ def s(monkeypatch, tmp_path):
 
 
 def waiting(s) -> AgentRun:
-    return s.scalar(select(AgentRun).where(AgentRun.status == "waiting"))
+    """The Nova Softech job: the first job in the sample inbox."""
+    return s.scalar(select(AgentRun).where(AgentRun.status == "waiting").order_by(AgentRun.id))
 
 
 def app_of(s, name) -> Application:
@@ -47,7 +50,8 @@ def approve_all(s):
 
 def test_job_description_is_read_by_rules_and_waits_for_the_officer(s):
     job = s.scalar(select(Job))
-    assert (job.company, job.role, job.status) == ("Nova Softech", "Graduate Engineer Trainee", "draft")
+    assert (job.company, job.role, job.status) == ("Nova Softech Pvt Ltd", "Graduate Engineer Trainee", "draft")
+    assert (job.source, job.mail_from) == ("mail", "campus@novasoftech.example")
     c = job.criteria
     assert (c["branches"], c["min_cgpa"], c["max_backlogs"], c["grad_year"]) == (["CSE", "IT"], 6.5, 0, 2027)
     assert {"Java", "SQL", "Data Structures", "Communication"} <= set(c["skills"])
@@ -70,7 +74,7 @@ def test_eligibility_has_reasons_and_unknown_is_not_a_pass(s):
     assert app_of(s, "Rahul Verma").eligible == "no"  # ECE
     assert app_of(s, "Pooja Choudhary").eligible == "unknown"  # CGPA missing
     assert "CGPA: unknown" in app_of(s, "Pooja Choudhary").reasons
-    assert app_of(s, "Priya Sharma").match["missing"] == ["Communication"]
+    assert app_of(s, "Priya Sharma").match["missing"] == ["Communication", "Aptitude"]
     assert waiting(s).pending["kind"] == "shortlist"
 
 
@@ -206,5 +210,53 @@ def test_panel_pages_and_imports(s):
     ).json()
     assert jd["ok"]
     assert s.scalar(select(Job).order_by(Job.id.desc())).company == "Typed Co"
-    review = c.get(f"/panel/review/{waiting(s).id}", headers=auth, follow_redirects=False)
-    assert review.status_code == 303  # the first waiting run is a job to confirm, not a list
+    review = c.get(f"/panel/review/{waiting(s).id}", headers=auth)
+    assert "Confirm the job" in review.text and "4.5 LPA" in review.text  # what was read, before confirming
+    assert c.post("/panel/run", headers=auth).json()["ok"]
+
+
+def test_inbox_jobs_are_read_once_and_other_mails_are_left_alone(s):
+    jobs = s.scalars(select(Job).order_by(Job.id)).all()
+    assert [j.company for j in jobs] == ["Nova Softech Pvt Ltd", "QuickHire Solutions"]  # the seminar mail is not a job
+    main_agent.tick(s, START + timedelta(hours=1))
+    assert s.query(Job).count() == 2  # the same mails are not read twice
+
+
+def test_company_intelligence_reads_the_offer_and_warns(s):
+    nova, quick = s.scalars(select(Job).order_by(Job.id)).all()
+    assert (nova.intel["ctc"], nova.intel["location"], nova.intel["bond"]) == ("4.5 LPA", "Jaipur", "1 year")
+    assert nova.intel["rounds"] == ["Aptitude test", "Technical interview", "HR interview"]
+    assert any("Bond" in f for f in nova.intel["flags"])
+    assert nova.company_row.domains == ["novasoftech.example"]
+    flags = " ".join(quick.intel["flags"])
+    assert "fee" in flags and "free mail" in flags
+    assert quick.drive_date == START.date() + timedelta(days=7)  # "6 LPA" is not mistaken for a date
+
+
+def test_company_history_and_repeats_are_known_next_time(s):
+    approve_all(s)
+    priya = app_of(s, "Priya Sharma")
+    loop.import_outcomes(
+        s, priya.job, [{"roll": priya.student.roll, "outcome": "offer", "offer_letter": "o.pdf"}], "TPO"
+    )
+    again = loop.new_job(s, demo.jd_text(START.date()), {}, START + timedelta(days=20))
+    job = again.job
+    assert job.company_id == priya.job.company_id and s.query(Company).count() == 2
+    assert job.intel["history"]["drives"] == 1 and job.intel["history"]["verified_offers"] == 1
+    assert any("possibly a repeat" in f for f in job.intel["flags"])
+
+
+def test_profile_has_parts_a_score_and_gaps(s):
+    priya = s.scalar(select(Student).where(Student.name == "Priya Sharma"))
+    assert priya.profile["projects"] and priya.profile["projects"][0]["title"].startswith("library system")
+    assert priya.profile["completeness"] == 75  # resume, skills, project, facts, contact; no internship or certificate
+    assert priya.profile["gaps"] == ["No internship or training", "No certification"]
+    deepak = s.scalar(select(Student).where(Student.name == "Deepak Saini"))
+    assert "No WhatsApp number or consent" in deepak.profile["gaps"]
+
+
+def test_main_agent_reminds_staff_once_a_day(s):
+    main_agent.tick(s, START + timedelta(days=1, hours=1))
+    main_agent.tick(s, START + timedelta(days=1, hours=2))
+    reminders = s.scalars(select(AgentRun).where(AgentRun.trigger == "Staff reminder")).all()
+    assert len(reminders) == 1 and "a job to confirm" in reminders[0].steps[0]["text"]

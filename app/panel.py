@@ -12,8 +12,9 @@ from sqlalchemy.orm import Session, joinedload
 
 from app import demo
 from app.agent import loop
+from app.agent import main as main_agent
 from app.agent.registry import TOOLS
-from app.agent.tools import describe
+from app.agent.tools import describe, missing_words
 from app.api import JobForm, check_outcomes, check_students, read_csv
 from app.config import settings
 from app.db import get_db
@@ -25,6 +26,7 @@ templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
 templates.env.globals["TOOLS"] = TOOLS
 templates.env.globals["demo_mode"] = lambda: settings().demo_mode
 templates.env.globals["describe"] = describe
+templates.env.globals["missing_words"] = missing_words
 templates.env.filters["tool_name"] = lambda tid: TOOLS[tid].name
 templates.env.globals["tool_defs"] = lambda: {
     t.id: {"name": t.name, "kind": t.kind, "does": t.does, "next": list(t.passes_to)} for t in TOOLS.values()
@@ -66,7 +68,12 @@ def stats(runs: list[AgentRun]) -> dict:
 
 # The agent's tasks, grouped the way placement staff think about them.
 TASK_GROUPS = [
-    ("jobs", "Jobs read", "Job descriptions turned into criteria and dates", ("jd_reader",)),
+    (
+        "jobs",
+        "Jobs from mail",
+        "Inbox read, job descriptions turned into criteria, companies looked up",
+        ("mail_reader", "jd_reader", "company_intel"),
+    ),
     ("students", "Students read", "Student lists and resumes read", ("student_reader", "profile_reader")),
     ("matching", "Matching", "Eligibility checked and skills compared", ("eligibility", "matcher")),
     (
@@ -193,13 +200,20 @@ async def import_audit(file: UploadFile = File(...), db: Session = Depends(get_d
 
 @panel.get("/review/{rid}")
 def review(rid: int, request: Request, db: Session = Depends(get_db)):
+    """What the officer must decide: a job to confirm (with what was read and the warnings), or a list."""
     r = db.get(AgentRun, rid)
-    if not r or not r.pending or r.pending.get("kind") != "shortlist":
+    if not r or not r.pending:
         return RedirectResponse("/panel/activity", status_code=303)
-    apps = sorted(
-        r.job.applications, key=lambda a: ({"yes": 0, "unknown": 1, "no": 2}[a.eligible], -(a.match.get("score") or 0))
-    )
-    return page(request, "review", db, run=r, job=r.job, apps=apps)
+    rank = {"yes": 0, "unknown": 1, "no": 2}
+    apps = sorted(r.job.applications, key=lambda a: (rank[a.eligible], -(a.match.get("score") or 0)))
+    return page(request, "review", db, run=r, job=r.job, apps=apps, kind=r.pending["kind"])
+
+
+@panel.post("/run")
+def run_routine(db: Session = Depends(get_db)):
+    """Run the main agent's routine now (inbox, due daily checks, staff reminders)."""
+    out = main_agent.tick(db, datetime.now())
+    return {"ok": True, "summary": f"{out['jobs']} new jobs from mail, {out['checks']} daily checks with work"}
 
 
 @panel.post("/review/{rid}")

@@ -10,25 +10,38 @@ person, the report, the tools, the activity and the logs.
 
 ## How it works
 
-1. **Student list** (CSV) → *Student list reader*, then *Profile reader* lists each resume's skills, each
-   with the words that show it. Skills are never marked verified.
-2. **Job description** (text) → *JD reader* turns it into rules: branches, minimum CGPA, active backlogs,
-   batch, skills, deadline, drive date, venue. Anything not stated stays missing. **The officer confirms
-   the job** before anyone is matched.
-3. *Eligibility check* (rules, a reason per rule; a missing value is "unknown", never a pass) and
-   *Skill matcher* (advisory only) → *Shortlist approval*: **the officer ticks who is invited.** Nothing
-   is sent before this.
-4. *WhatsApp* invites each approved student in English, Hindi or Hinglish. Students reply YES or NO.
-5. Every day, for each student: *Follow-up* reminds those who have not replied (every 2 days, up to 3,
-   never in quiet hours) and asks their mentor at the last chance; registered students get a *Prep coach*
-   practice set every 2 days (missing skills first), a *Mock interview* question two days before the drive,
-   and a *Drive reminder* the day before and on the day.
-6. **Drive results** (CSV) → *Outcome recorder*. Not selected: a kind message with a tip, labelled as
+The **main agent** runs the routine every few minutes (`python -m app.worker`): it reads the placement
+inbox, runs each approved student's daily check, and once a day lists what has waited for staff since
+yesterday and drives whose results are not uploaded.
+
+1. **Job mails.** *Mail reader* reads the placement inbox (IMAP, read only) and picks out mails that carry a
+   job, with the text of PDF and Word attachments. Each mail starts at most one job. Jobs can also be
+   pasted in the panel or sent to the API.
+2. *JD reader* turns the text into rules: branches, minimum CGPA, active backlogs, batch, skills,
+   deadline, drive date, venue. Anything not stated stays missing.
+3. **Company & job intelligence.** *Company & job intelligence* keeps one record per company (its names
+   and mail domains), counts its earlier drives here (invited, selected, verified offers), reads the offer
+   (CTC, stipend, location, bond, job type, selection rounds) and warns the officer: a fee asked from
+   students, a free-mail sender or a new domain, the same job again within 30 days, a bond.
+   **The officer checks this and confirms the job** before anyone is matched.
+4. **Student list** (CSV) → *Student list reader*, then *Profile reader* reads each resume into skills,
+   projects, internships and certifications, each with the words that show it (never marked verified),
+   and scores the profile out of 100 with what is missing (resume, three skills, a project, an internship,
+   a certification, CGPA and backlogs, WhatsApp consent).
+5. *Eligibility check* (rules, a reason per rule; a missing value is "unknown", never a pass) and
+   *Skill matcher* (advisory only) → *Shortlist approval*: **the officer ticks who is invited**, seeing each
+   student's reasons, skills and profile score. Nothing is sent before this.
+6. *WhatsApp* invites each approved student in English, Hindi or Hinglish. Students reply YES or NO.
+7. Every day, for each student: *Follow-up* reminds those who have not replied (every 2 days, never in
+   quiet hours) and asks their mentor at the last chance; registered students get a *Prep coach* practice
+   set every 2 days (missing skills first), a *Mock interview* question two days before the drive, and a
+   *Drive reminder* the day before and on the day.
+8. **Drive results** (CSV) → *Outcome recorder*. Not selected: a kind message with a tip, labelled as
    general unless the company gave feedback. Selected or offer: *Offer verification* counts it only with
    an offer letter.
-7. *Report builder* counts each drive from saved records; the same verified count is used for the fee.
-8. **Free readiness audit** (before a college signs up): the same student CSV, checked against past
-   drives. Nothing is saved and nobody is messaged.
+9. *Report builder* counts each drive from saved records; the same verified count is used for the fee.
+10. **Free readiness audit** (before a college signs up): the same student CSV, checked against past
+    drives. Nothing is saved and nobody is messaged.
 
 Rules are plain code. AI is used only to read text (job descriptions, resumes, replies) and to write
 messages and interview feedback. Without a model key every tool still works with plain fallbacks, and
@@ -43,14 +56,16 @@ pip install -e ".[dev]"
 cp .env.example .env          # set DATABASE_URL, PANEL_USER, PANEL_PASSWORD
 alembic upgrade head
 uvicorn app.main:app --reload # panel at http://localhost:8000/panel
-python -m app.worker          # daily checks (every 15 minutes it runs whatever is due)
+python -m app.worker          # the main agent's routine every 15 minutes: inbox, daily checks, staff reminders
 ```
 
 ## Try a whole drive in minutes
 
 Set `DEMO_MODE=true` (test databases only, never with real students). On the flow page press
-**Load sample data**: 12 students, a practice bank and a job description waiting for you. Confirm the job
-(right-hand box), review the list, approve it, then press **Play next day** again and again. Sample
+**Load sample data**: 12 students, a practice bank and a sample inbox of three mails (a real job with its
+description attached as a Word file, a mail that is not a job, and a job that asks students for a fee).
+The agent reads the inbox. Check and confirm the Nova Softech job, review the list, approve it, then press
+**Play next day** again and again. Sample
 students register, skip or stay silent, answer practice and the mock interview; after the drive date the
 results come in. Every tool runs at least once.
 
@@ -69,14 +84,14 @@ Samples are in `samples/`.
 
 ## Settings
 
-Reminders, quiet hours, practice frequency, the mock interview day and fees are in `.env`
+The inbox (`MAIL_MODE=imap` with `IMAP_HOST`, `IMAP_USER`, `IMAP_PASSWORD`; for Gmail an app password),
+reminders, quiet hours, practice frequency, the mock interview day and fees are in `.env`
 (see `.env.example`). Fees stay 0 until they are agreed with the college.
 
 ## Not done yet
 
 - Live WhatsApp: needs the Meta business account and an approved `placement_update` template.
 - A model key (Anthropic or a self-hosted OpenAI-compatible model).
-- Reading jobs from the placement email inbox (Release 1 in the PRD).
 - Voice mock interviews, several colleges in one install, invoices, a recruiter portal (Release 2).
 
 ## Checks

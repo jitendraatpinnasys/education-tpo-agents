@@ -1,7 +1,9 @@
-"""The five tables. Nothing else is stored.
+"""The six tables. Nothing else is stored.
 
-students      one row per final-year student: eligibility facts, resume skills, language, consent, mentor
-jobs          one row per company drive: the job description, its criteria, deadline, drive date and venue
+students      one row per final-year student: eligibility facts, resume profile, language, consent, mentor
+companies     one row per company: its names and mail domains; its history is counted from its jobs
+jobs          one row per company drive: where it came from, the description, criteria, dates, venue and
+              the intelligence read from it (CTC, bond, rounds, warnings)
 applications  one row per student and job: eligibility, match, the officer's decision, status, reminders,
               practice, mock interview, outcome and offer verification
 questions     the practice bank: multiple-choice questions and interview questions, by skill
@@ -48,16 +50,34 @@ class Student(Base):
     mentor_phone: Mapped[str | None] = mapped_column(String(20))
     resume_text: Mapped[str | None] = mapped_column(Text)
     skills: Mapped[list] = mapped_column(Json, default=list)  # [{"skill", "source", "verified": False}]
+    # {"projects": [...], "internships": [...], "certifications": [...], "completeness": 0-100, "gaps": [...]}
+    profile: Mapped[dict] = mapped_column(Json, default=dict)
     last_inbound_at: Mapped[datetime | None]  # last WhatsApp message from the student (24-hour window)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
     applications: Mapped[list["Application"]] = relationship(back_populates="student")
 
 
+class Company(Base):
+    __tablename__ = "companies"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    key: Mapped[str] = mapped_column(String(120), unique=True)  # name without Pvt Ltd, Limited ...
+    name: Mapped[str] = mapped_column(String(120))
+    domains: Mapped[list] = mapped_column(Json, default=list)  # mail domains it has written from
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+    jobs: Mapped[list["Job"]] = relationship(back_populates="company_row")
+
+
 class Job(Base):
     __tablename__ = "jobs"
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    company_id: Mapped[int | None] = mapped_column(ForeignKey("companies.id"), index=True)
+    source: Mapped[str] = mapped_column(String(10), default="panel")  # mail | panel | api
+    source_ref: Mapped[str | None] = mapped_column(String(300), unique=True)  # mail Message-ID: each mail once
+    mail_from: Mapped[str | None] = mapped_column(String(200))
     company: Mapped[str] = mapped_column(String(120))
     role: Mapped[str] = mapped_column(String(120))
     description: Mapped[str] = mapped_column(Text, default="")
@@ -67,9 +87,12 @@ class Job(Base):
     deadline: Mapped[date | None]
     drive_date: Mapped[date | None]
     venue: Mapped[str | None] = mapped_column(String(160))
+    # {"ctc", "stipend", "location", "bond", "job_type", "rounds": [...], "flags": [...], "history": {...}}
+    intel: Mapped[dict] = mapped_column(Json, default=dict)
     status: Mapped[str] = mapped_column(String(20), default="draft", index=True)  # draft|confirmed|closed
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
+    company_row: Mapped[Company | None] = relationship(back_populates="jobs")
     applications: Mapped[list["Application"]] = relationship(back_populates="job")
 
 

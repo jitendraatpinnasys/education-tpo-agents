@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from app import messaging
 from app.agent import loop
+from app.agent import main as main_agent
 from app.agent.registry import Run
 from app.agent.tools import OUTCOMES, number
 from app.config import settings
@@ -142,11 +143,10 @@ def report(db: Session = Depends(get_db)):
     return out
 
 
-@api.post("/agent/run-due")
-def run_due(db: Session = Depends(get_db)):
-    now = datetime.now()
-    runs = [r.id for a in loop.due_applications(db, now) if (r := loop.daily_check(db, a, now))]
-    return {"runs": runs}
+@api.post("/agent/run")
+def run_routine(db: Session = Depends(get_db)):
+    """Run the main agent's routine now: inbox, due daily checks, staff reminders."""
+    return main_agent.tick(db, datetime.now())
 
 
 def _missing(what: str):

@@ -1,16 +1,23 @@
 """Sample data for the demo and the tests: 12 final-year students with resumes, a practice bank, and a
-job description. Phone numbers are fake (+91 99000 000xx).
+sample inbox with three mails (a real job with its description attached as a Word file, a mail that is
+not a job, and a job that asks students for a fee). Phone numbers cannot exist (+91 00000 ...).
 
 play_day moves the clock one day: sample students act (register, skip, stay silent, answer practice and
-the mock interview), the agent runs its daily checks, and after the drive the company's results arrive.
+the mock interview), the main agent runs its routine, and after the drive the company's results arrive.
 """
 
+import io
+import zipfile
 from datetime import date, datetime, time, timedelta
+from email.message import EmailMessage
+from pathlib import Path
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.agent import loop
+from app.agent import main as main_agent
+from app.config import settings
 from app.models import AgentRun, Application, Job, Question
 
 MCQ = [
@@ -57,11 +64,11 @@ STUDENTS = [
     ("Simran Kaur", "CSE", 7.4, 0, "English", "a"),
     ("Deepak Saini", "IT", 6.7, 0, "Hinglish", "c"),
 ]
-MENTORS = [("Dr. R. K. Mathur", "+919900000090"), ("Prof. S. Bansal", "+919900000091")]
+MENTORS = [("Dr. R. K. Mathur", "+910000000090"), ("Prof. S. Bansal", "+910000000091")]
 
 
 def phone(i: int) -> str:
-    return f"+9199000000{i:02d}"
+    return f"+9100000000{i:02d}"  # no Indian mobile starts with 0: these reach nobody
 
 
 def student_rows() -> list[dict]:
@@ -86,12 +93,68 @@ def student_rows() -> list[dict]:
 
 def jd_text(today: date) -> str:
     return (
-        "Company: Nova Softech\nRole: Graduate Engineer Trainee\n"
+        "Company: Nova Softech Pvt Ltd\nRole: Graduate Engineer Trainee\nLocation: Jaipur\n"
+        "CTC: 4.5 LPA\nService agreement of 1 year.\n"
         "Eligible branches: CSE, IT\nMinimum 6.5 CGPA. No active backlogs.\n2027 batch only.\n"
         "Skills: Java, SQL, Data Structures, Communication.\n"
+        "Selection: aptitude test, technical interview and HR interview.\n"
         f"Last date to apply: {today + timedelta(days=5):%Y-%m-%d}\n"
         f"Drive date: {today + timedelta(days=10):%Y-%m-%d}\nVenue: Seminar Hall, Block A\n"
     )
+
+
+def _docx(text: str) -> bytes:
+    """A minimal Word file holding the text, so the inbox shows a real attachment."""
+    paras = "".join(f"<w:p><w:r><w:t>{line}</w:t></w:r></w:p>" for line in text.splitlines())
+    body = f'<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>{paras}</w:body></w:document>'
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("word/document.xml", body)
+    return buf.getvalue()
+
+
+def sample_mails(today: date) -> list[EmailMessage]:
+    def mail(sender: str, subject: str, body: str, ref: str) -> EmailMessage:
+        m = EmailMessage()
+        m["From"], m["To"], m["Subject"], m["Message-ID"] = sender, "placement@college.example", subject, ref
+        m.set_content(body)
+        return m
+
+    nova = mail(
+        "Neha Kapoor <campus@novasoftech.example>",
+        "Campus drive: Graduate Engineer Trainee, 2027 batch",
+        "Dear Placement Officer,\nPlease find the job description for our campus recruitment drive attached.\n"
+        "Kindly share eligible students by the last date.\nRegards, Campus hiring team",
+        f"<nova-{today:%Y%m%d}@novasoftech.example>",
+    )
+    nova.add_attachment(
+        _docx(jd_text(today)),
+        maintype="application",
+        subtype="vnd.openxmlformats-officedocument.wordprocessingml.document",
+        filename="Nova_Softech_JD.docx",
+    )
+    seminar = mail(
+        "Dean Academics <dean@college.example>",
+        "Seminar on Monday",
+        "All final-year students should attend the seminar on Monday at 11:00 in the main hall.",
+        f"<seminar-{today:%Y%m%d}@college.example>",
+    )
+    quick = mail(
+        "QuickHire Jobs <quickhire.jobs@gmail.com>",
+        "Urgent hiring: 50 openings, 6 LPA",
+        "Company: QuickHire Solutions\nRole: Software Trainee\nCTC: 6 LPA, hiring 50 freshers through campus drive.\n"
+        "Eligibility: any branch, 2027 batch.\nStudents must pay a registration fee of Rs 1500 to confirm their seat.\n"
+        f"Drive date: {today + timedelta(days=7):%Y-%m-%d}\n",
+        f"<quickhire-{today:%Y%m%d}@gmail.com>",
+    )
+    return [nova, seminar, quick]
+
+
+def write_inbox(today: date):
+    folder = Path(settings().mail_folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    for n, m in enumerate(sample_mails(today), 1):
+        (folder / f"sample-{n}.eml").write_bytes(bytes(m))
 
 
 def load_questions(db: Session):
@@ -102,12 +165,15 @@ def load_questions(db: Session):
     db.commit()
 
 
-def load(db: Session, now: datetime | None = None, with_job: bool = True):
-    """Questions and students; with_job also posts the sample job description (it waits for the officer)."""
+def load(db: Session, now: datetime | None = None, with_mail: bool = True):
+    """Questions and students; with_mail also puts the sample mails in the inbox folder and lets the main
+    agent read them (each job then waits for the officer)."""
+    now = now or datetime.now()
     load_questions(db)
     loop.import_students(db, student_rows(), now)
-    if with_job:
-        loop.new_job(db, jd_text((now or datetime.now()).date()), {}, now)
+    if with_mail:
+        write_inbox(now.date())
+        main_agent.tick(db, now)
 
 
 # ---------- test mode ----------
@@ -153,7 +219,7 @@ def play_day(db: Session) -> dict:
     active = db.scalars(select(Application).where(Application.status.in_(loop.ACTIVE))).all()
     for a in active:
         _act(db, a, now - timedelta(hours=1))
-    checks = sum(loop.daily_check(db, a, now) is not None for a in loop.due_applications(db, now))
+    checks = main_agent.tick(db, now)["checks"]
     results = 0
     for job in db.scalars(select(Job).where(Job.status == "confirmed", Job.drive_date < now.date())):
         results += _results(db, job, now)

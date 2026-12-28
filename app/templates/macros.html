@@ -16,14 +16,14 @@
 {% endmacro %}
 
 {% macro decide_buttons(r) %}
-{% if r.pending and r.pending.kind == "shortlist" %}
-<div class="actions"><a class="button go" href="/panel/review/{{ r.id }}">Review the list</a></div>
-{% else %}
+<div class="actions"><a class="button go" href="/panel/review/{{ r.id }}">{{ "Review the list" if r.pending and r.pending.kind == "shortlist" else "Check and confirm the job" }}</a></div>
+{% endmacro %}
+
+{% macro confirm_buttons(r) %}
 <div class="actions">
-  <form method="post" action="/panel/runs/{{ r.id }}/approve"><button class="go">Confirm</button></form>
-  <form method="post" action="/panel/runs/{{ r.id }}/decline"><button>Don’t use</button></form>
+  <form method="post" action="/panel/runs/{{ r.id }}/approve"><button class="go">Confirm the job</button></form>
+  <form method="post" action="/panel/runs/{{ r.id }}/decline"><button>Don’t use this job</button></form>
 </div>
-{% endif %}
 {% endmacro %}
 
 {% macro tool_card(t, st, hot=False) %}

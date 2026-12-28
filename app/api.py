@@ -12,7 +12,7 @@ from fastapi.responses import PlainTextResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import messaging
+from app import demo, messaging
 from app.agent import loop
 from app.agent import main as main_agent
 from app.agent.registry import Run
@@ -86,7 +86,7 @@ async def import_students(file: UploadFile = File(...), db: Session = Depends(ge
     rows = await read_csv(file)
     if problems := check_students(rows):
         raise HTTPException(422, problems)
-    return {"run": loop.import_students(db, rows).id}
+    return {"run": loop.import_students(db, rows, demo.agent_now(db)).id}
 
 
 @api.post("/questions/import")
@@ -111,7 +111,7 @@ async def import_questions(file: UploadFile = File(...), db: Session = Depends(g
 @api.post("/jobs")
 def create_job(form: JobForm = Depends(), db: Session = Depends(get_db)):
     """A job description as text. It becomes a draft that the officer confirms in the panel."""
-    run = loop.new_job(db, form.text, form.typed)
+    run = loop.new_job(db, form.text, form.typed, demo.agent_now(db))
     return {"run": run.id, "job": run.job_id}
 
 
@@ -122,7 +122,7 @@ async def outcomes(jid: int, file: UploadFile = File(...), by: str = Depends(sta
     rows = await read_csv(file)
     if problems := check_outcomes(rows):
         raise HTTPException(422, problems)
-    return {"run": loop.import_outcomes(db, job, rows, by).id}
+    return {"run": loop.import_outcomes(db, job, rows, by, demo.agent_now(db)).id}
 
 
 @api.post("/audit")
@@ -131,7 +131,7 @@ async def readiness_audit(file: UploadFile = File(...), db: Session = Depends(ge
     rows = await read_csv(file)
     if problems := check_students(rows):
         raise HTTPException(422, problems)
-    return loop.audit(db, rows)[1]
+    return loop.audit(db, rows, demo.agent_now(db))[1]
 
 
 @api.get("/report")
@@ -146,7 +146,7 @@ def report(db: Session = Depends(get_db)):
 @api.post("/agent/run")
 def run_routine(db: Session = Depends(get_db)):
     """Run the main agent's routine now: inbox, due daily checks, staff reminders."""
-    return main_agent.tick(db, datetime.now())
+    return main_agent.tick(db, demo.agent_now(db))
 
 
 def _missing(what: str):

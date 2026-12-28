@@ -128,7 +128,7 @@ def agent_day(db: Session, now: datetime) -> list[dict]:
 
 @screens.get("")
 def today(request: Request, db: Session = Depends(get_db)):
-    now = clock(db)
+    now = demo.agent_now(db)
     drives = db.scalars(select(Job).where(Job.status == "confirmed").order_by(Job.drive_date)).all()
     return show(
         request,
@@ -176,11 +176,6 @@ def _waiting_run(db: Session, job: Job, kind: str) -> AgentRun | None:
     return run if run and (run.pending or {}).get("kind") == kind else None
 
 
-def clock(db: Session) -> datetime:
-    """The agent's time: in test mode days move faster than the wall clock."""
-    return demo.clock(db) if settings().demo_mode else datetime.now()
-
-
 @screens.get("/jobs/{jid}")
 def job_check(jid: int, request: Request, db: Session = Depends(get_db)):
     job = db.get(Job, jid) or _missing()
@@ -219,7 +214,7 @@ def correct_job(
         if v != getattr(job, k):
             setattr(job, k, v)
             changed.append(k)
-    run = Run(db, "Job corrected", job_id=job.id)
+    run = Run(db, "Job corrected", job_id=job.id, now=demo.agent_now(db))
     run.see(f"{by} corrected the {job.company} job")
     run.think(f"Changed: {', '.join(changed) or 'nothing'}. Now: {t.describe(job.criteria)}.")
     run.finish(f"{by} corrected {len(changed)} values")
@@ -237,7 +232,7 @@ def _missing():
 @screens.get("/drives")
 def drives(request: Request, db: Session = Depends(get_db)):
     jobs = db.scalars(select(Job).where(Job.status != "draft").order_by(Job.id.desc())).all()
-    today_ = clock(db).date()
+    today_ = demo.agent_now(db).date()
     return show(request, "drives", rows=[{"job": j, "n": drive_counts(j), "left": _left(j, today_)} for j in jobs])
 
 
@@ -364,7 +359,7 @@ def coming_up(j: Job, today: date) -> list[dict]:
 @screens.get("/drives/{jid}")
 def drive(jid: int, request: Request, db: Session = Depends(get_db)):
     j = db.get(Job, jid) or _missing()
-    today_ = clock(db).date()
+    today_ = demo.agent_now(db).date()
     shortlist = _waiting_run(db, j, "shortlist")
     rank = {"yes": 0, "unknown": 1, "no": 2}
     apps = sorted(j.applications, key=lambda a: (rank[a.eligible], -(a.match.get("score") or 0)))

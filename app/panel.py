@@ -190,13 +190,13 @@ def _answer(problems: list[str], ok) -> dict:
 @panel.post("/import/students")
 async def import_students(file: UploadFile = File(...), db: Session = Depends(get_db)):
     rows = await read_csv(file)
-    return _answer(check_students(rows), lambda: loop.import_students(db, rows).summary)
+    return _answer(check_students(rows), lambda: loop.import_students(db, rows, demo.agent_now(db)).summary)
 
 
 @panel.post("/import/job")
 def import_job(form: JobForm = Depends(), db: Session = Depends(get_db)):
     problems = [] if len(form.text.split()) >= 5 else ["Paste the job description (at least a few lines)."]
-    return _answer(problems, lambda: loop.new_job(db, form.text, form.typed).trigger)
+    return _answer(problems, lambda: loop.new_job(db, form.text, form.typed, demo.agent_now(db)).trigger)
 
 
 @panel.post("/import/outcomes")
@@ -205,7 +205,7 @@ async def import_outcomes(
 ):
     job, rows = db.get(Job, job_id), await read_csv(file)
     problems = check_outcomes(rows) if job else ["Choose a drive."]
-    return _answer(problems, lambda: loop.import_outcomes(db, job, rows, by).summary)
+    return _answer(problems, lambda: loop.import_outcomes(db, job, rows, by, demo.agent_now(db)).summary)
 
 
 @panel.post("/import/audit")
@@ -227,7 +227,7 @@ def review(rid: int, db: Session = Depends(get_db)):
 @panel.post("/run")
 def run_routine(db: Session = Depends(get_db)):
     """Run the main agent's routine now (inbox, due daily checks, staff reminders)."""
-    out = main_agent.tick(db, datetime.now())
+    out = main_agent.tick(db, demo.agent_now(db))
     return {"ok": True, "summary": f"{out['jobs']} new jobs from mail, {out['checks']} daily checks with work"}
 
 
@@ -237,7 +237,7 @@ async def review_submit(rid: int, request: Request, db: Session = Depends(get_db
     r = db.get(AgentRun, rid)
     if r and r.pending:
         picks = {a.id: f"pick-{a.id}" in form for a in r.job.applications}
-        loop.decide(db, r, True, by, datetime.now(), picks, str(form.get("note", ""))[:300])
+        loop.decide(db, r, True, by, demo.agent_now(db), picks, str(form.get("note", ""))[:300])
     return RedirectResponse(f"/panel/drives/{r.job_id}" if r else "/panel", status_code=303)
 
 
@@ -246,7 +246,7 @@ def decide(rid: int, choice: str, db: Session = Depends(get_db), by: str = Depen
     r = db.get(AgentRun, rid)
     if not r or choice not in ("approve", "decline"):
         return RedirectResponse("/panel", status_code=303)
-    loop.decide(db, r, choice == "approve", by, datetime.now())
+    loop.decide(db, r, choice == "approve", by, demo.agent_now(db))
     return RedirectResponse(
         f"/panel/drives/{r.job_id}" if choice == "approve" and r.job_id else "/panel", status_code=303
     )

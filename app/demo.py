@@ -185,6 +185,11 @@ def clock(db: Session) -> datetime:
     return max((t for t in times if t), default=datetime.now())
 
 
+def agent_now(db: Session) -> datetime:
+    """The agent's time. In test mode days move faster than the wall clock, so staff actions use its clock."""
+    return clock(db) if settings().demo_mode else datetime.now()
+
+
 def _act(db: Session, a: Application, when: datetime):
     """What a sample student does today. Fixed by roll number, so a run can be repeated."""
     n = int(a.student.roll[-2:])

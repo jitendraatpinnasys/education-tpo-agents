@@ -17,7 +17,7 @@
     <tbody>
       {% for j in jobs %}{% set flags = (j.intel or {}).get("flags", []) %}
       <tr>
-        <td class="num">{{ j.created_at.strftime("%-d %b, %H:%M") if j.created_at }}</td>
+        <td class="num">{{ j.created_at | date("%-d %b, %H:%M") if j.created_at }}</td>
         <td><b>{{ j.company }}</b><br><span class="muted small">{{ j.role }}</span></td>
         <td class="small">{{ j.mail_from or "Typed in the panel" }}</td>
         <td class="small">{% for f in flags %}<span class="warn-text">{{ f.split(":")[0] }}</span><br>{% else %}<span class="muted">None</span>{% endfor %}</td>

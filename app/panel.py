@@ -29,6 +29,8 @@ templates.env.globals["demo_mode"] = lambda: settings().demo_mode
 templates.env.globals["describe"] = describe
 templates.env.globals["missing_words"] = missing_words
 templates.env.filters["tool_name"] = lambda tid: TOOLS[tid].name
+# %-d (day without a leading zero) does not exist on Windows, so the day is filled in here.
+templates.env.filters["date"] = lambda d, fmt: d.strftime(fmt.replace("%-d", str(d.day)))
 
 
 def agent_status() -> str:

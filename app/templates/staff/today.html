@@ -4,7 +4,7 @@
 {% block main %}
 <section class="hello">
   <div>
-    <p class="muted">{{ now.strftime("%A, %-d %B") }}</p>
+    <p class="muted">{{ now | date("%A, %-d %B") }}</p>
     <h1 class="big">{% if needs %}{{ needs | length }} thing{{ 's' if needs | length != 1 }} need{{ 's' if needs | length == 1 }} you today.{% else %}Nothing needs you right now.{% endif %}</h1>
   </div>
   <p class="muted narrow">The agent does the follow-up on its own. It stops and waits for you only where a person must decide.</p>

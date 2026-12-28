@@ -38,7 +38,7 @@
     <p class="muted small">Every message and every step the agent took, in order.</p>
     <ol class="story">
       {% for e in events %}
-      <li class="ev ev-{{ e.kind }}"><span class="time">{{ e.when.strftime("%-d %b") if e.when else "" }}</span><div class="ev-box"><p class="ev-who">{{ e.who }}</p><p>{{ e.text }}</p></div></li>
+      <li class="ev ev-{{ e.kind }}"><span class="time">{{ e.when | date("%-d %b") if e.when else "" }}</span><div class="ev-box"><p class="ev-who">{{ e.who }}</p><p>{{ e.text }}</p></div></li>
       {% else %}<li class="muted">Nothing yet.</li>{% endfor %}
     </ol>
   </section>

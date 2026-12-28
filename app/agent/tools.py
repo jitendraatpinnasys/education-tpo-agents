@@ -436,7 +436,10 @@ def shortlist(job: Job, apps: list[Application]):
 
 def _questions(f: dict) -> str:
     qs = [f"{q['n']}. {q['text']} " + " ".join(q["options"]) for q in f.get("questions", [])]
-    return "\n".join([*qs, "Reply with your answers like: 1A 2C 3B"]) if qs else ""
+    out = [*qs, "Reply with your answers like: 1A 2C 3B"] if qs else []
+    if f.get("asked_before"):
+        out += [f"Asked at {f['company']} before, think about your answer:", *(f"- {t}" for t in f["asked_before"])]
+    return "\n".join(out)
 
 
 def _when(f: dict) -> str:
@@ -473,6 +476,11 @@ PLAIN = {
     "selected": lambda f: (
         f"Congratulations! {f['company']} selected you. Please share your offer letter with the placement cell."
     ),
+    "ask_questions": lambda f: (
+        f"{f['name']}, thank you for going to the {f['company']} drive. Which questions were asked in each round "
+        "(aptitude, technical, HR)? Write the ones you remember. Your juniors will practise with them."
+    ),
+    "thanks_questions": lambda f: f"Thank you! {f['saved']} question(s) saved for the next {f['company']} drive.",
     "refuse": lambda f: "Sorry, eligibility and lists are decided by the placement officer. They can help you.",
     "care": lambda f: "Thank you for telling us. A mentor will contact you today.",
 }
@@ -494,9 +502,11 @@ def _compose(to: str, lang: str, purpose: str, facts: dict) -> str:
         to=to,
         language=lang,
         purpose=llm.section("purposes", purpose),
-        facts=json.dumps({k: v for k, v in facts.items() if k != "questions"}, ensure_ascii=False, default=str),
+        facts=json.dumps(
+            {k: v for k, v in facts.items() if k not in ("questions", "asked_before")}, ensure_ascii=False, default=str
+        ),
     )
-    if facts.get("questions"):
+    if facts.get("questions") or facts.get("asked_before"):
         return f"{text}\n{_questions(facts)}"
     if facts.get("question") and not _found(facts["question"], text):
         return f"{text}\n{facts['question']}"
@@ -549,6 +559,7 @@ INTENTS = {
     "decline",
     "test_answers",
     "interview_answer",
+    "drive_questions",
     "question",
     "stop",
     "wellbeing",
@@ -596,6 +607,8 @@ def _rule_intent(text: str, context: dict) -> dict:
         return {"intent": "test_answers", "needs_person": False, "summary": "Sent practice answers"}
     if context.get("open_interview_question") and len(text.split()) >= 8:
         return {"intent": "interview_answer", "needs_person": False, "summary": "Answered the interview question"}
+    if context.get("asked_which_questions_came") and len(text.split()) >= 4:
+        return {"intent": "drive_questions", "needs_person": False, "summary": "Told which questions were asked"}
     if "?" in text:
         return {"intent": "question", "needs_person": True, "summary": "Asked a question"}
     return {"intent": "other", "needs_person": False, "summary": "Other message"}
@@ -610,6 +623,8 @@ def _allowed_intents(context: dict) -> set[str]:
         no.add("test_answers")
     if not context.get("open_interview_question"):
         no.add("interview_answer")
+    if not context.get("asked_which_questions_came"):
+        no.add("drive_questions")
     return INTENTS - no
 
 
@@ -646,6 +661,101 @@ def reply_reader(text: str, thread: list[str], context: dict):
     level = "warn" if out.get("needs_person") else "ok"
     said = f" ({str(out['summary'])[:120]})" if out.get("summary") else ""
     return out, f"Intent: {out['intent']}{said}{', needs a person' if out.get('needs_person') else ''}{note}", level
+
+
+# ---------- what each company asks ----------
+
+ROUNDS = ("aptitude", "technical", "coding", "hr", "group discussion", "other")
+_ROUND_WORDS = (
+    ("group discussion", re.compile(r"\b(gd|group discussion)\b", re.I)),
+    ("coding", re.compile(r"\b(code|coding|program|query|write a|dsa|array|linked list|reverse)\b", re.I)),
+    ("aptitude", re.compile(r"\b(aptitude|apti|reasoning|quant|percentage|ratio|train|speed|profit|series)\b", re.I)),
+    ("technical", re.compile(r"\b(sql|java|python|oops?|dbms|os|network|(inner|left|right|outer) join|class)\b", re.I)),
+    ("hr", re.compile(r"\b(hr|yourself|strength|weakness|relocat|salary|why (should|do) (we|you)|5 years)\b", re.I)),
+)
+_SPLIT = re.compile(r"\n+|;|(?<=[.?])\s+(?=[A-Z0-9])|\s*\b\d+[.)]\s+")
+_LABEL = re.compile(r"^\s*(aptitude|technical|coding|hr|gd|group discussion)\b", re.I)
+
+
+def _round_of(text: str) -> str:
+    """The round the student named first ("HR: ..."), else the one its words point to."""
+    if m := _LABEL.match(text):
+        return {"gd": "group discussion"}.get(m[1].lower(), m[1].lower())
+    return next((r for r, pat in _ROUND_WORDS if pat.search(text)), "other")
+
+
+def _questions_by_rules(text: str) -> list[dict]:
+    parts = [p.strip(" -•*") for p in _SPLIT.split(text) if p and len(p.split()) >= 4]
+    return [{"round": _round_of(p), "text": p} for p in parts]
+
+
+def _words(text: str) -> set[str]:
+    return {w for w in re.findall(r"\w+", text.lower()) if len(w) > 2}
+
+
+def _norm(text: str) -> str:
+    return " ".join(sorted(_words(text)))
+
+
+def company_questions(db: Session, company_id: int | None, rounds: tuple[str, ...] = ROUNDS) -> list[Question]:
+    """What this company asked here before, newest first."""
+    if not company_id:
+        return []
+    q = select(Question).where(Question.company_id == company_id, Question.kind == "asked", Question.round.in_(rounds))
+    return list(db.scalars(q.order_by(Question.asked_on.desc().nulls_last(), Question.id.desc())))
+
+
+@tool(
+    "question_collector",
+    "Company question bank",
+    "ai",
+    "After a drive, reads which questions a student says were asked in each round and saves them to that "
+    "company, so its next drive is prepared with them. Keeps the student's own words; adds nothing.",
+    "The student's message, the company and the drive",
+    "Questions saved to the company, by round",
+    ("prep_coach", "mock_interview"),
+)
+def question_collector(db: Session, app: Application, text: str, now: datetime):
+    job, note = app.job, ""
+    said = _words(text)
+
+    def check(out: dict):
+        qs = out.get("questions")
+        if not isinstance(qs, list) or len(qs) > 20:
+            raise ValueError("questions must be a list of at most 20")
+        for q in qs:
+            if q.get("round") not in ROUNDS or not 8 <= len(str(q.get("text", ""))) <= 300:
+                raise ValueError("each question needs a known round and its text")
+            if len(_words(q["text"]) & said) < 0.5 * max(len(_words(q["text"])), 1):
+                raise ValueError("a question is not in the student's words")  # never invent what was asked
+
+    try:
+        found = llm.write_json("drive_questions", check, company=job.company, role=job.role, text=text[:3000])
+        found = found["questions"]
+    except llm.ModelUnavailable:
+        found, note = _questions_by_rules(text), NO_MODEL
+    have = {_norm(q.text) for q in company_questions(db, job.company_id)}
+    saved = []
+    for q in found:
+        if _norm(q["text"]) in have:
+            continue
+        have.add(_norm(q["text"]))
+        row = Question(
+            skill=q["round"].title(),
+            kind="asked",
+            text=" ".join(q["text"].split()),
+            company_id=job.company_id,
+            round=q["round"],
+            source=f"Told by {app.student.name} after the {job.drive_date or now.date():%d %b %Y} drive",
+            asked_on=job.drive_date or now.date(),
+        )
+        db.add(row)
+        saved.append(row)
+    app.questions_asked_at = None
+    if not saved:
+        return [], f"No new questions in the message for {job.company}{note}", "warn"
+    n = Counter(q.round for q in saved)
+    return saved, f"Saved {len(saved)} for {job.company}: " + ", ".join(f"{k} {v}" for k, v in n.items()) + note, "ok"
 
 
 # ---------- following up and preparing ----------
@@ -761,23 +871,31 @@ def prep_step(app: Application, now: datetime) -> tuple[str, str]:
     "prep_coach",
     "Prep coach",
     "rule",
-    "Picks a short practice set for the job: the skills the student is missing first, then aptitude.",
-    "The job’s skills, the student’s missing skills, earlier sets",
-    "A practice set",
+    "Picks a short practice set for the job: the skills the student is missing first, then aptitude, plus "
+    "questions this company asked here before.",
+    "The job’s skills, the student’s missing skills, earlier sets, the company's own questions",
+    "A practice set, and the company's earlier questions to think about",
     ("whatsapp",),
 )
 def prep_coach(db: Session, app: Application):
     skills = [*(app.match.get("missing") or []), *(app.match.get("matched") or []), "Aptitude"]
     skills = list(dict.fromkeys(skills))
     bank = db.scalars(select(Question).where(Question.kind == "mcq", Question.skill.in_(skills))).all()
+    asked = company_questions(db, app.job.company_id, ("aptitude", "technical", "coding"))
+    if asked:  # a different two each time, so the whole list comes round before the drive
+        start = 2 * len(app.scores)
+        asked = [asked[(start + i) % len(asked)] for i in range(min(2, len(asked)))]
+    also = f"; {len(asked)} asked at {app.job.company} before" if asked else ""
     if not bank:
-        return [], "No practice questions for these skills yet: staff should add some", "warn"
+        if asked:
+            return ([], asked), f"No practice set for these skills{also}", "warn"
+        return ([], []), "No practice questions for these skills yet: staff should add some", "warn"
     order = {sk: i for i, sk in enumerate(skills)}
     start = len(app.scores) * settings().prep_questions  # a new set each time, round the bank
     ranked = sorted(bank, key=lambda q: (order[q.skill], q.id))
     picked = [ranked[(start + i) % len(ranked)] for i in range(min(settings().prep_questions, len(ranked)))]
     used = list(dict.fromkeys(q.skill for q in picked))
-    return picked, f"{len(picked)} questions on {', '.join(used)}", "ok"
+    return (picked, asked), f"{len(picked)} questions on {', '.join(used)}{also}", "ok"
 
 
 @tool(
@@ -809,6 +927,7 @@ def _interview_question(db: Session, app: Application) -> tuple[str, str]:
     job, s = app.job, app.student
     skills = [*(job.criteria.get("skills") or []), "Communication"]
     bank = db.scalars(select(Question).where(Question.kind == "interview", Question.skill.in_(skills)).limit(8)).all()
+    asked = company_questions(db, job.company_id, ("technical", "hr", "other"))[:8]
 
     def check(out: dict):
         if not isinstance(out.get("question"), str) or not 10 <= len(out["question"].strip()) <= 400:
@@ -823,12 +942,14 @@ def _interview_question(db: Session, app: Application) -> tuple[str, str]:
             skills=", ".join(skills),
             missing=", ".join(app.match.get("missing") or []) or "none",
             bank=json.dumps([q.text for q in bank], ensure_ascii=False),
+            asked=json.dumps([f"{q.round}: {q.text}" for q in asked], ensure_ascii=False),
             projects="; ".join(p["title"] for p in (s.profile or {}).get("projects") or []) or "no projects listed",
         )
         return " ".join(out["question"].split()), ""
     except llm.ModelUnavailable:
         plain = f"Tell me about yourself and why you want to join {job.company} as {job.role}."
-        return (bank[0].text if bank else plain), NO_MODEL
+        first = asked[len(app.scores) % len(asked)] if asked else (bank[0] if bank else None)
+        return (first.text if first else plain), NO_MODEL
 
 
 @tool(

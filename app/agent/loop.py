@@ -31,6 +31,7 @@ def _agent_definition():  # the agent is the code below; this registers its defi
 
 
 ACTIVE = ("invited", "registered")
+SAT_THE_DRIVE = ("attended", "shortlisted", "rejected", "selected", "offer")
 
 
 def _facts(a: Application, **more) -> dict:
@@ -243,9 +244,13 @@ def _prepare(db: Session, run: Run, a: Application, today: date):
     if act == "mentor":
         run.call("mentor_alert", f"Hand {s.name} to a mentor", a, why.rstrip("."), run.now)
         return
-    qs = run.call("prep_coach", f"Missing skills: {', '.join(a.match.get('missing') or []) or 'none'}", db, a)
-    if qs:
-        facts = {"skills": list(dict.fromkeys(q.skill for q in qs)), "questions": _numbered(qs)}
+    qs, asked = run.call("prep_coach", f"Missing skills: {', '.join(a.match.get('missing') or []) or 'none'}", db, a)
+    if qs or asked:
+        facts = {
+            "skills": list(dict.fromkeys(q.skill for q in qs)) or ["questions asked here before"],
+            "questions": _numbered(qs),
+            "asked_before": [q.text for q in asked],
+        }
         if _say(run, a, "practice", f"Practice set to {s.name}", **facts):
             a.practice_open = [q.id for q in qs]
 
@@ -261,8 +266,11 @@ def handle_reply(db: Session, s: Student, text: str, now: datetime) -> AgentRun:
     s.last_inbound_at = now
     a = db.scalar(
         select(Application)
-        .where(Application.student_id == s.id, Application.status.in_(ACTIVE))
-        .order_by(Application.id.desc())
+        .where(
+            Application.student_id == s.id,
+            Application.status.in_(ACTIVE) | Application.questions_asked_at.is_not(None),
+        )
+        .order_by(Application.status.in_(ACTIVE).desc(), Application.id.desc())  # a running drive comes first
     )
     run = Run(db, "Student reply", job_id=a.job_id if a else None, application_id=a.id if a else None, now=now)
     run.see(f"Message from {s.name}: “{text[:300]}”")
@@ -296,6 +304,10 @@ def handle_reply(db: Session, s: Student, text: str, now: datetime) -> AgentRun:
     elif intent == "test_answers":
         run.call("practice_checker", "Practice answers", db, a, text, read.get("answers"))
         run.finish("Practice marked")
+    elif intent == "drive_questions":
+        saved = run.call("question_collector", f"Questions from the {a.job.company} drive", db, a, text, now)
+        _say(run, a, "thanks_questions", f"Thank {s.name}", reply=True, saved=len(saved))
+        run.finish(f"{len(saved)} questions saved to {a.job.company}")
     elif intent == "interview_answer":
         feedback = run.call("mock_interview", "Interview answer", db, a, text)
         run.call("whatsapp", f"Feedback to {s.name}", s, "student", "", {}, now, text=feedback, reply=True)
@@ -316,6 +328,7 @@ def _open_now(a: Application | None) -> dict:
         "company": a.job.company,
         "open_practice_questions": len(a.practice_open),
         "open_interview_question": None if a.interview.get("answer") else a.interview.get("question"),
+        "asked_which_questions_came": bool(a.questions_asked_at),
     }
 
 
@@ -354,6 +367,12 @@ def import_outcomes(db: Session, job: Job, rows: list[dict], by: str, now: datet
             if a.status == "selected":
                 _say(run, a, "selected", f"Congratulations to {a.student.name}", reply=True)
             run.call("offer_verifier", f"Offer of {a.student.name}", a, by)
+    sat = [a for a in job.applications if a.status in SAT_THE_DRIVE and a.student.consent and a.student.phone]
+    if sat:
+        run.think(f"{len(sat)} students sat the drive. Their questions go to {job.company}'s profile for next time.")
+    for a in sat:
+        if _say(run, a, "ask_questions", f"Ask {a.student.name} which questions came"):
+            a.questions_asked_at = run.now
     run.finish("Results recorded")
     db.commit()
     return run.row

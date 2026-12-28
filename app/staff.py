@@ -22,7 +22,7 @@ from app.agent import tools as t
 from app.agent.registry import TOOLS, Run
 from app.config import settings
 from app.db import get_db
-from app.models import AgentRun, Application, Job, Student
+from app.models import AgentRun, Application, Company, Job, Question, Student
 from app.panel import recent_runs, templates, who
 from app.security import staff
 
@@ -666,3 +666,46 @@ def agent(request: Request, db: Session = Depends(get_db)):
         plan=plan,
         decisions=decisions(runs, datetime.combine(now.date(), time())),
     )
+
+
+# ---------- one company: its profile here and the questions it asked ----------
+
+
+@screens.get("/companies/{cid}")
+def company(cid: int, request: Request, db: Session = Depends(get_db)):
+    c = db.get(Company, cid) or _missing()
+    jobs = sorted(c.jobs, key=lambda j: j.id, reverse=True)
+    asked = t.company_questions(db, c.id)
+    rounds = {r: [q for q in asked if q.round == r] for r in t.ROUNDS}
+    apps = [a for j in jobs if j.status != "draft" for a in j.applications]
+    numbers = [
+        (sum(j.status != "draft" for j in jobs), "Drives here"),
+        (sum(a.decision == "approved" for a in apps), "Invited"),
+        (sum(a.status in ("selected", "offer") for a in apps), "Selected"),
+        (sum(a.offer_verified for a in apps), "Verified offers"),
+        (len(asked), "Questions asked"),
+    ]
+    return show(request, "company", c=c, jobs=jobs, rounds=rounds, numbers=numbers, latest=jobs[0] if jobs else None)
+
+
+@screens.post("/companies/{cid}/questions")
+def add_question(
+    cid: int, round: str = Form(...), text: str = Form(...), db: Session = Depends(get_db), by: str = Depends(staff)
+):
+    """Staff add a question the company asked, from a past paper or their own notes."""
+    c = db.get(Company, cid) or _missing()
+    text = " ".join(text.split())[:300]
+    if round in t.ROUNDS and len(text) >= 8:
+        db.add(
+            Question(
+                skill=round.title(),
+                kind="asked",
+                text=text,
+                company_id=c.id,
+                round=round,
+                source=f"Added by {by}",
+                asked_on=demo.agent_now(db).date(),
+            )
+        )
+        db.commit()
+    return RedirectResponse(f"/panel/companies/{c.id}#asked", status_code=303)

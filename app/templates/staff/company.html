@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}{{ c.name }}{% endblock %}
+{% block main %}
+<p><a class="back" href="{{ '/panel/jobs/' ~ latest.id if latest else '/panel' }}">← {{ 'The latest job' if latest else 'Agent' }}</a></p>
+<section class="hello">
+  <div>
+    <p class="muted">Company profile · mails from {{ c.domains | join(", ") or "no company domain yet" }}</p>
+    <h1 class="big">{{ c.name }}</h1>
+    <p class="muted">What this company did at your college, and the questions it asked. The agent prepares students for its next drive with these.</p>
+  </div>
+</section>
+
+<section class="live-panel" aria-labelledby="numH">
+  <h2 id="numH">With your college</h2>
+  <ol class="pipe">
+    {% for n, label in numbers %}<li class="{{ 'pipe-ok' if loop.last else 'pipe-deep' }}"><b>{{ n }}</b><span>{{ label }}</span></li>{% endfor %}
+  </ol>
+</section>
+
+<div class="duo">
+  <section class="card box" aria-labelledby="asked" id="asked">
+    <h2>Questions it asked</h2>
+    <p class="muted small">Told by students after each drive, or added by staff. Used first in practice sets and mock interviews for this company.</p>
+    {% for r, qs in rounds.items() if qs %}
+    <h3 class="round-h">{{ "HR" if r == "hr" else r | capitalize }} <span class="muted small">{{ qs | length }}</span></h3>
+    <ol class="asked">
+      {% for q in qs %}<li><span>{{ q.text }}</span><span class="muted small">{{ q.source }}</span></li>{% endfor %}
+    </ol>
+    {% else %}
+    <p class="muted">None yet. After its first drive, the agent asks the students who sat it which questions came.</p>
+    {% endfor %}
+  </section>
+  <div class="side-stack">
+    <section class="you" aria-labelledby="addH">
+      <h2 id="addH">Add a question</h2>
+      <p class="muted small">From a past paper, a senior or your own notes.</p>
+      <form method="post" action="/panel/companies/{{ c.id }}/questions" class="q-form">
+        <label>Round <select name="round">{% for r in rounds %}<option value="{{ r }}">{{ "HR" if r == "hr" else r | capitalize }}</option>{% endfor %}</select></label>
+        <label>Question <textarea name="text" rows="3" minlength="8" maxlength="300" required></textarea></label>
+        <button class="go">Add to {{ c.name }}</button>
+      </form>
+    </section>
+    <section class="card box" aria-labelledby="jobsH">
+      <h2 id="jobsH">Its jobs here</h2>
+      <ol class="drives">
+        {% for j in jobs %}<li><span><a href="/panel/{{ 'jobs' if j.status == 'draft' else 'drives' }}/{{ j.id }}"><b>{{ j.role }}</b></a> <span class="muted small">· {{ j.drive_date | date("%-d %b %Y") if j.drive_date else "no drive date" }} · {{ j.status }}</span></span></li>{% endfor %}
+      </ol>
+    </section>
+  </div>
+</div>
+{% endblock %}

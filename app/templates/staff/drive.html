@@ -9,7 +9,7 @@
     <p class="muted">{{ job.role }}{% if i.ctc %} · {{ i.ctc }}{% endif %}{% if i.location %} · {{ i.location }}{% endif %}{% if job.venue %} · {{ job.venue }}{% endif %}</p>
     <h1 class="big">{{ job.company }}{% if n.registered %}: {{ n.registered }} student{{ 's' if n.registered != 1 }} registered{% endif %}{% if job.drive_date %} for {{ job.drive_date | date("%-d %b") }}{% endif %}</h1>
   </div>
-  <a href="/panel/jobs/{{ job.id }}" class="button">The job and its rules</a>
+  <div class="actions">{% if job.company_id %}<a href="/panel/companies/{{ job.company_id }}" class="button">Company profile</a>{% endif %}<a href="/panel/jobs/{{ job.id }}" class="button">The job and its rules</a></div>
 </section>
 
 <ol class="card stages" aria-label="Stages of this drive">

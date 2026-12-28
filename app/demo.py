@@ -206,6 +206,17 @@ def _act(db: Session, a: Application, when: datetime):
         )
 
 
+# What sample students remember of the drive, as they would write it on WhatsApp.
+DRIVE_REPLIES = (
+    "Aptitude mein train wala sawal tha: a train covers 120 km in 2 hours, find its speed. "
+    "Technical round: what is the difference between inner join and left join?\n"
+    "HR: tell me about yourself and why do you want to join us?",
+    "1. Write a SQL query to find the second highest salary\n"
+    "2. What is method overloading in Java?\n"
+    "3. HR asked where do you see yourself in 5 years",
+)
+
+
 def _results(db: Session, job: Job, now: datetime) -> int:
     rows = []
     for a in job.applications:
@@ -225,6 +236,9 @@ def play_day(db: Session) -> dict:
     active = db.scalars(select(Application).where(Application.status.in_(loop.ACTIVE))).all()
     for a in active:
         _act(db, a, now - timedelta(hours=1))
+    for a in db.scalars(select(Application).where(Application.questions_asked_at.is_not(None))).all():
+        n = int(a.student.roll[-2:])
+        loop.handle_reply(db, a.student, DRIVE_REPLIES[n % 2], now - timedelta(hours=2))
     checks = main_agent.tick(db, now)["checks"]
     results = 0
     for job in db.scalars(select(Job).where(Job.status == "confirmed", Job.drive_date < now.date())):

@@ -183,6 +183,7 @@ def company_intel(db: Session, job: Job, now: datetime):
         "invited": sum(a.decision == "approved" for a in apps),
         "selected": st["selected"] + st["offer"],
         "verified_offers": sum(a.offer_verified for a in apps),
+        "questions": sum(q.kind == "asked" for q in company.questions),
     }
     offer, flags, note = _read_offer(job.description)
     if domain in FREE_MAIL:
@@ -204,7 +205,8 @@ def company_intel(db: Session, job: Job, now: datetime):
         flags.append(f"Bond or service agreement of {offer['bond']}: students should know before registering")
     job.intel = {**offer, "flags": flags, "history": history}
     seen = (
-        f"{history['drives']} earlier drives here, {history['verified_offers']} verified offers"
+        f"{history['drives']} earlier drives here, {history['verified_offers']} verified offers, "
+        f"{history['questions']} questions they asked"
         if past
         else "first drive with this college"
     )

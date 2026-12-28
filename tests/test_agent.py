@@ -1,4 +1,5 @@
 import base64
+import json
 from datetime import datetime, time, timedelta
 
 import pytest
@@ -6,12 +7,12 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from app import db, demo
-from app.agent import intel, loop
+from app.agent import intel, loop, tools
 from app.agent import main as main_agent
 from app.agent.registry import TOOLS
 from app.config import settings
 from app.db import Base
-from app.models import AgentRun, Application, Company, Job, Student
+from app.models import AgentRun, Application, Company, Job, Question, Student
 
 START = datetime.combine(datetime.now().date() - timedelta(days=12), time(10))
 
@@ -305,3 +306,55 @@ def test_main_agent_reminds_staff_once_a_day(s):
     main_agent.tick(s, START + timedelta(days=1, hours=2))
     reminders = s.scalars(select(AgentRun).where(AgentRun.trigger == "Staff reminder")).all()
     assert len(reminders) == 1 and "a job to confirm" in reminders[0].steps[0]["text"]
+
+
+def test_questions_from_one_drive_prepare_the_next(s):
+    approve_all(s)
+    priya, arjun = app_of(s, "Priya Sharma"), app_of(s, "Arjun Meena")
+    for a in (priya, arjun):
+        a.status = "registered"
+    job = priya.job
+    rows = [{"roll": priya.student.roll, "outcome": "rejected"}, {"roll": arjun.student.roll, "outcome": "absent"}]
+    loop.import_outcomes(s, job, rows, "TPO", START + timedelta(days=11))
+    assert priya.questions_asked_at and not arjun.questions_asked_at  # only who sat the drive is asked
+    loop.handle_reply(s, priya.student, demo.DRIVE_REPLIES[0], START + timedelta(days=11, hours=2))
+    asked = s.scalars(select(Question).where(Question.kind == "asked")).all()
+    assert {q.round for q in asked} == {"aptitude", "technical", "hr"} and priya.questions_asked_at is None
+    assert all(q.company_id == job.company_id and "Priya Sharma" in q.source for q in asked)
+    loop.handle_reply(s, priya.student, "HR: tell me about yourself and why do you want to join us?", START)
+    assert len(s.scalars(select(Question).where(Question.kind == "asked")).all()) == len(asked)  # no doubles
+
+    again = loop.new_job(s, demo.jd_text(START.date()), {}, START + timedelta(days=20)).job
+    assert again.intel["history"]["questions"] == len(asked)
+    a = Application(job=again, student=priya.student, eligible="yes", decision="approved", status="registered")
+    s.add(a)
+    s.flush()
+    (_, before), _, _ = TOOLS["prep_coach"].fn(s, a)
+    assert before and all(q.company_id == job.company_id for q in before)
+    facts = {"company": again.company, "skills": ["SQL"], "questions": [], "asked_before": [q.text for q in before]}
+    text = tools.PLAIN["practice"](facts)
+    assert f"Asked at {again.company} before" in text
+    question, _, _ = TOOLS["mock_interview"].fn(s, a)
+    assert question in {q.text for q in asked if q.round in ("technical", "hr")}
+
+
+def test_invented_questions_are_never_saved(s, monkeypatch):
+    approve_all(s)
+    priya = app_of(s, "Priya Sharma")
+    priya.status, priya.questions_asked_at = "attended", START
+    made_up = {"questions": [{"round": "technical", "text": "Explain Kubernetes pod scheduling in detail"}]}
+    monkeypatch.setattr(tools.llm, "_call", lambda *a: json.dumps(made_up))  # a model that makes things up
+    saved, out, _ = TOOLS["question_collector"].fn(s, priya, "Aptitude mein percentage aur ratio ke sawal the", START)
+    assert "Kubernetes" not in " ".join(q.text for q in saved) and "plain rules" in out
+
+
+def test_company_profile_shows_and_takes_questions(s):
+    approve_all(s)
+    c = s.scalar(select(Company).where(Company.name == "Nova Softech Pvt Ltd"))
+    client = TestClient(__import__("app.main", fromlist=["app"]).app)
+    auth = {"Authorization": "Basic " + base64.b64encode(b"staff:pw").decode()}
+    r = client.post(
+        f"/panel/companies/{c.id}/questions", headers=auth, data={"round": "coding", "text": "Reverse a linked list"}
+    )
+    assert r.status_code == 200 and "Reverse a linked list" in r.text and "Added by staff" in r.text
+    assert "Questions it asked" in client.get(f"/panel/companies/{c.id}", headers=auth).text

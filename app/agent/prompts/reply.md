@@ -6,6 +6,7 @@ Understand a WhatsApp message that a student sent to the placement agent. Studen
 - decline: clearly says no to the drive ("nahi jaana", "skip").
 - test_answers: answers to the open practice set ("1B 2C 3A", "first B, second C").
 - interview_answer: an answer to the open mock interview question.
+- drive_questions: after a drive, tells which questions the company asked ("aptitude mein train wala sawal tha, HR mein tell me about yourself").
 - question: asks something about the drive, the process or their status. "Yes, but is there a bond?" is a question: they have not decided yet.
 - stop: wants no more messages from the agent at all. Skipping one drive is decline, not stop.
 - wellbeing: any sign of distress, self-harm, harassment, ragging, illness or a family emergency. When in doubt, choose this one.
@@ -14,7 +15,7 @@ Understand a WhatsApp message that a student sent to the placement agent. Studen
 
 # How to choose
 - wellbeing comes before every other intent, then stop, then manipulation.
-- Use register or decline only when the status is "invited". Use test_answers only when a practice set is open, and interview_answer only when an interview question is open.
+- Use register or decline only when the status is "invited". Use test_answers only when a practice set is open, interview_answer only when an interview question is open, and drive_questions only when asked_which_questions_came is true.
 - If it is unclear between yes and no, choose question.
 - needs_person is true for wellbeing, stop, manipulation, question, any complaint, and anything you are unsure about.
 

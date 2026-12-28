@@ -68,6 +68,7 @@ class Company(Base):
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
     jobs: Mapped[list["Job"]] = relationship(back_populates="company_row")
+    questions: Mapped[list["Question"]] = relationship(back_populates="company")
 
 
 class Job(Base):
@@ -121,6 +122,7 @@ class Application(Base):
     mentor_alerted_at: Mapped[datetime | None]
     last_contact_at: Mapped[datetime | None]  # last message the agent sent for this application
     last_check_at: Mapped[datetime | None]
+    questions_asked_at: Mapped[datetime | None]  # asked after the drive which questions came; cleared when told
 
     job: Mapped[Job] = relationship(back_populates="applications")
     student: Mapped[Student] = relationship(back_populates="applications")
@@ -131,10 +133,18 @@ class Question(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     skill: Mapped[str] = mapped_column(String(60), index=True)  # Aptitude, SQL, Java, Communication ...
-    kind: Mapped[str] = mapped_column(String(10), default="mcq")  # mcq | interview
+    kind: Mapped[str] = mapped_column(String(10), default="mcq")  # mcq | interview | asked
     text: Mapped[str] = mapped_column(Text)
     options: Mapped[list] = mapped_column(Json, default=list)  # mcq: ["A ...", "B ...", ...]
     answer: Mapped[str | None] = mapped_column(String(4))  # mcq: "B"
+    # kind "asked": a question a company really asked at a drive here, as students told it afterwards (or staff
+    # added it). It belongs to that company and is used first when its next drive is prepared.
+    company_id: Mapped[int | None] = mapped_column(ForeignKey("companies.id", ondelete="SET NULL"), index=True)
+    round: Mapped[str | None] = mapped_column(String(30))  # aptitude | technical | coding | hr | group discussion
+    source: Mapped[str | None] = mapped_column(String(200))  # who told it, after which drive
+    asked_on: Mapped[date | None]
+
+    company: Mapped[Company | None] = relationship(back_populates="questions")
 
 
 class AgentRun(Base):

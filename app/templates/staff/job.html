@@ -50,7 +50,9 @@
     <div class="card split">
       <div><h2 class="cap">This company and your college</h2>
         <p>{% if h.drives %}{{ h.drives }} earlier drive{{ 's' if h.drives != 1 }}, the last on {{ h.last_drive or "–" }}: {{ h.invited }} invited, {{ h.selected }} selected, {{ h.verified_offers }} verified offers.{% else %}First drive with your college.{% endif %}
-        {% if job.company_row and job.company_row.domains %} Mails come from <b>{{ job.company_row.domains | join(", ") }}</b>.{% endif %}</p></div>
+        {% if job.company_row and job.company_row.domains %} Mails come from <b>{{ job.company_row.domains | join(", ") }}</b>.{% endif %}
+        {% if h.questions %} Students told us <b>{{ h.questions }} questions</b> it asked.{% endif %}</p>
+        {% if job.company_row %}<p><a href="/panel/companies/{{ job.company_id }}">Open the company profile</a></p>{% endif %}</div>
       <div><h2 class="cap">Who will be matched</h2>
         <p>About <b>{{ fits.yes }}</b> of {{ fits.values() | sum }} students fit these rules{% if fits.unknown %}, and {{ fits.unknown }} have facts missing that you can check{% endif %}. You will see each one with the reason.</p></div>
     </div>

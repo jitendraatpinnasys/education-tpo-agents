@@ -28,6 +28,10 @@ GOOD = {
     "plan": {"action": "wait", "reason": "contacted recently"},
     "reply": {"intent": "other", "needs_person": False, "answers": {}, "summary": "a greeting"},
     "question": {"question": "Tell me about your library project."},
+    # the questions a student told, in their own words (the tool refuses any it cannot find in the message)
+    "drive_questions": lambda user: {
+        "questions": tools._questions_by_rules(re.search(r"<student_message>(.*)</student_message>", user, re.S)[1])
+    },
 }
 
 
@@ -58,6 +62,8 @@ def test_every_prompt_is_used_and_filled_in_during_a_whole_drive(s, model):
         return {"action": best, "reason": "simulated"}
 
     def reply(user):
+        if '"asked_which_questions_came": true' in user:
+            return {"intent": "drive_questions"}
         if '"open_interview_question": "' in user:
             return {"intent": "interview_answer"}
         if re.search(r'"open_practice_questions": [1-9]', user):

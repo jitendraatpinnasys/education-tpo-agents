@@ -27,6 +27,12 @@ Say kindly that they were not selected by this company this time. If company_fee
 ## selected
 Congratulate them on being selected by this company. Ask them to share their offer letter with the placement cell.
 
+## ask_questions
+Thank them for going to this company's drive. Ask which questions were asked in each round (aptitude, technical, HR), and ask them to write the ones they remember. Say their juniors will practise with them. Ask nothing else.
+
+## thanks_questions
+Thank them warmly. Say how many questions were saved (saved) for the next drive of this company. Keep it to one or two sentences.
+
 ## refuse
 Say kindly that eligibility and lists are decided by the placement officer and cannot be changed by message. Say the officer can help them.
 

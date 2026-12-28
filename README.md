@@ -51,6 +51,11 @@ yesterday and drives whose results are not uploaded.
 8. **Drive results** (CSV) → *Outcome recorder*. Not selected: a kind message with a tip, labelled as
    general unless the company gave feedback. Selected or offer: *Offer verification* counts it only with
    an offer letter.
+   **What the company asked.** Every student who sat the drive is asked on WhatsApp which questions came in
+   each round. *Company question bank* reads the reply (aptitude, technical, coding, HR, group discussion),
+   keeps the student's own words, refuses any question that is not in the message, and saves them to the
+   company. Staff can add more on the company profile (`/panel/companies/{id}`). At that company's next drive,
+   *Prep coach* adds two of its questions to each practice set and *Mock interview* asks one of them first.
 9. *Report builder* counts each drive from saved records; the same verified count is used for the fee.
 10. **Free readiness audit** (before a college signs up): the same student CSV, checked against past
     drives. Nothing is saved and nobody is messaged.
@@ -72,7 +77,8 @@ next call, without a restart.
 | `plan.md` | The next step for a student today: remind, practice, interview, mentor or wait |
 | `reply.md` | What a student's reply means |
 | `message.md`, `purposes.md` | The style of every WhatsApp message; what each kind of message says |
-| `question.md`, `interview.md` | The mock interview question; the feedback on the answer |
+| `question.md`, `interview.md` | The mock interview question (the company's own questions first); the feedback on the answer |
+| `drive_questions.md` | Which questions a student says the company asked, and in which round |
 | `mentor.md` | The note to a mentor |
 
 In a task file, keep the line with only `---` (instructions above, input below) and the `{fields}`. A file with a

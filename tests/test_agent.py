@@ -249,10 +249,14 @@ def test_panel_pages_and_imports(s):
     priya = app_of(s, "Priya Sharma").student
     story = c.get(f"/panel/students/{priya.id}", headers=auth)
     assert "Agent to Priya, on WhatsApp" in story.text and "Officer" not in story.text
-    flows = c.get("/panel", headers=auth)  # the landing page: the five workflows from the agent's record
-    assert "New mail in the placement inbox" in flows.text and "Approve who is invited" in flows.text
-    assert "waiting for you" in flows.text  # the QuickHire job still waits to be checked
-    assert 'class="step-chip lit' in flows.text and "Has not run yet" in flows.text  # no results uploaded yet
+    home = c.get("/panel", headers=auth)  # the Agent tab: doing now, needs you, the drive, coming up, decisions
+    assert "need you" in home.text or "needs you" in home.text
+    assert "Nova Softech Pvt Ltd</a> drive: where every student is" in home.text and "Decisions today" in home.text
+    assert "Look at the QuickHire Solutions job" in home.text  # the possible fake job comes first
+    people = c.get("/panel/students?show_only=silent", headers=auth)
+    assert "Needs a person" in people.text and "Next:" in people.text
+    rep = c.get("/panel/report", headers=auth)
+    assert "The season in numbers" in rep.text and "Where students dropped out" in rep.text
     assert c.post("/panel/run", headers=auth).json()["ok"]
 
 

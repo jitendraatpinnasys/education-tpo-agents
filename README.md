@@ -7,15 +7,15 @@ result. An offer counts as a placement only when staff have recorded the offer l
 
 The panel is written for placement staff, in plain words. Each screen answers one question:
 
-| Screen | URL | What it answers |
+Three tabs, in the navy and saffron Placement Agent look:
+
+| Tab | URL | What it shows |
 |---|---|---|
-| Live workflows | `/panel` | How the agent is working right now: the five things that start it (a job mail, a confirmed job, the daily check, a student's reply, uploaded results), the tools each one uses with what they last found, and where it stops for a person. A row lights up when it runs (the page refreshes every 10 seconds). |
-| Needs you | `/panel/today` | What needs me today, which drives are running, what the agent did today |
-| Job mails | `/panel/mails`, `/panel/jobs/{id}` | Which mails carried a job; is this job right (the mail beside what the agent read, warnings, correct a value, confirm) |
-| Drives | `/panel/drives`, `/panel/drives/{id}` | Where a drive stands (seven stages), who has not replied, who registered, who is not going and why, what the agent does next; approve the list, upload results |
-| Students | `/panel/students`, `/panel/students/{id}` | Each student's profile and the whole story: every message and step in order |
-| Reports | `/panel/report` | Drives and verified offers; the free readiness audit |
-| Agent details | `/panel/agent` (`/tools`, `/activity`, `/logs`) | For technical staff: the live flow, the tools, every run and every log |
+| Agent | `/panel` | What the agent is doing now, step by step; the one thing that needs you, with its button; where every student of the next drive is; what the agent has planned; and today's decisions, each with the reason it wrote down. Refreshes every 10 seconds. |
+| Students | `/panel/students` | Where the final-year students are; a card for each (status, profile, what the agent does next), with search and filters; the students that need a person, and why |
+| Reports | `/panel/report` | The season in numbers, each drive, where students dropped out, the fee, a print view for the principal, and the free readiness check |
+
+Buttons open the detail pages: a job to check (`/panel/jobs/{id}`), a drive and its list (`/panel/drives/{id}`), one student's story (`/panel/students/{id}`), everything waiting for you (`/panel/today`). Technical staff find the live flow, tools, every run and the logs under "See every step the agent took" (`/panel/agent`).
 
 The agent only stops for staff at two points: confirming a job, and approving who is invited.
 
@@ -107,7 +107,7 @@ python -m app.worker          # the main agent's routine every 15 minutes: inbox
 
 ## Try a whole drive in minutes
 
-Set `DEMO_MODE=true` (test databases only, never with real students). On **Live workflows** or **Needs you** press
+Set `DEMO_MODE=true` (test databases only, never with real students). On the **Agent** tab press
 **Load sample data**: 12 students, a practice bank and a sample inbox of three mails (a real job with its
 description attached as a Word file, a mail that is not a job, and a job that asks students for a fee).
 The agent reads the inbox. Press **Check the job** and confirm the Nova Softech job, approve the list on the drive page, then press

@@ -1,33 +1,57 @@
 {% extends "base.html" %}
+{% import "macros.html" as m with context %}
 {% block title %}Students{% endblock %}
 {% block main %}
 <section class="hello">
-  <h1 class="big">Students</h1>
-  <form method="get" class="filters" role="search">
-    <input name="q" value="{{ q }}" placeholder="Search name or roll" aria-label="Search name or roll">
-    <select name="branch" aria-label="Branch"><option value="">All branches</option>{% for b in branches %}<option {{ 'selected' if b == branch }}>{{ b }}</option>{% endfor %}</select>
-    <button>Search</button>
+  <div>
+    <p class="muted">Final-year students</p>
+    <h1 class="big">{{ counts.all }} student{{ 's' if counts.all != 1 }}. {{ counts.drive }} {{ 'are' if counts.drive != 1 else 'is' }} in a drive now.</h1>
+  </div>
+  <form method="get" class="find" role="search">
+    <label for="find">Find a student</label>
+    <input id="find" name="q" value="{{ q }}" type="search" placeholder="Name or roll number">
   </form>
 </section>
-<div class="card scroll">
-  <table>
-    <thead><tr><th>Student</th><th>Branch</th><th>CGPA</th><th>Backlogs</th><th>Profile</th><th>WhatsApp</th><th>Drives</th></tr></thead>
-    <tbody>
-      {% for s in rows %}
-      <tr>
-        <td><a href="/panel/students/{{ s.id }}"><b>{{ s.name }}</b></a><br><span class="muted small">{{ s.roll }}</span></td>
-        <td>{{ s.branch or "unknown" }}</td>
-        <td class="num">{{ s.cgpa if s.cgpa is not none else "unknown" }}</td>
-        <td class="num">{{ s.active_backlogs if s.active_backlogs is not none else "unknown" }}</td>
-        <td><div class="meter" role="img" aria-label="Profile {{ s.profile.completeness or 0 }} percent complete"><i style="width: {{ s.profile.completeness or 0 }}%"></i></div><span class="small">{{ s.profile.completeness or 0 }}%</span></td>
-        <td class="small">{{ "Yes" if s.consent and s.phone else "No consent" if s.phone else "No number" }}</td>
-        <td class="small">{% for a in s.applications if a.decision == "approved" %}{{ a.job.company }} ({{ a.status }}){{ ", " if not loop.last }}{% else %}<span class="muted">–</span>{% endfor %}</td>
-      </tr>
-      {% else %}<tr><td colspan="7" class="muted">No students yet. Import the final-year list below.</td></tr>{% endfor %}
-    </tbody>
-  </table>
+
+<section class="card box" aria-labelledby="whereH">
+  <h2 id="whereH">Where they are</h2>
+  <ol class="pipe">
+    <li class="pipe-dark"><b>{{ counts.all }}</b><span>Final year</span></li>
+    <li class="pipe-dark"><b>{{ ready }}</b><span>Profile ready</span></li>
+    <li class="pipe-dark"><b>{{ counts.drive }}</b><span>In a drive</span></li>
+    <li class="pipe-warn"><b>{{ counts.silent }}</b><span>Not replied</span></li>
+    <li class="pipe-ok"><b>{{ counts.placed }}</b><span>Placed</span></li>
+  </ol>
+</section>
+
+<div class="duo">
+  <section class="list-col" aria-labelledby="listH">
+    <h2 id="listH">Students</h2>
+    <nav class="chips" aria-label="Show">
+      {% for k, label in filters %}<a class="chip{{ ' on' if show_only == k }}" href="?show_only={{ k }}{% if q %}&amp;q={{ q | urlencode }}{% endif %}">{{ label }} {{ counts[k] }}</a>{% endfor %}
+    </nav>
+    <div class="cards">
+      {% for c in cards %}
+      <article class="scard">
+        <h3>{{ m.avatar(c) }}<a href="/panel/students/{{ c.s.id }}">{{ c.s.name }}</a><span class="muted small">{{ c.s.branch or "Branch unknown" }} · CGPA {{ c.s.cgpa if c.s.cgpa is not none else "missing" }}</span></h3>
+        <p><span class="pill pill-{{ c.tone }}">{{ c.status }}</span></p>
+        <div class="meter-row"><div class="meter" role="img" aria-label="Profile {{ c.profile }} percent complete"><i style="width: {{ c.profile }}%"></i></div><span>Profile {{ c.profile }}%</span></div>
+        <p><b class="next">Next:</b> {{ c.next }}</p>
+      </article>
+      {% else %}<p class="card muted">No students here. Import the final-year list below.</p>{% endfor %}
+    </div>
+  </section>
+  <section class="you" aria-labelledby="pushH">
+    <h2 id="pushH">Needs a person</h2>
+    <p class="muted small">The agent could not settle these alone.</p>
+    <ol class="push">
+      {% for c in needs %}<li><b><a href="/panel/students/{{ c.s.id }}">{{ c.s.name }}</a></b><span><b>Why:</b> {{ c.why }}</span><span class="do">{{ c.do }}</span></li>
+      {% else %}<li class="muted">Nobody right now.</li>{% endfor %}
+    </ol>
+  </section>
 </div>
-<details class="card"{% if not rows %} open{% endif %}>
+
+<details class="card"{% if not cards and not q %} open{% endif %}>
   <summary><b>Import the final-year list</b></summary>
   <form class="import-form" data-import="students" action="/panel/import/students">
     <p class="muted">CSV: roll, name, branch, grad_year, cgpa, active_backlogs, language, phone, consent, mentor_name, mentor_phone, resume_text. Empty CGPA or backlogs stay “unknown”, never a pass.</p>

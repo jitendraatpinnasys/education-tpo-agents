@@ -1,32 +1,54 @@
 {% extends "base.html" %}
-{% block title %}Report{% endblock %}
+{% block title %}Reports{% endblock %}
 {% block main %}
-<section class="hello"><h1 class="big">Placement report</h1></section>
-<p class="muted lead">Counted from saved records only. An offer counts as a placement only when staff have recorded its offer letter; the same count is used for the fee.</p>
-<div class="card scroll">
-  <table>
-    <thead><tr><th>Drive</th><th>Date</th><th>Eligible</th><th>Approved</th><th>Invited</th><th>Registered</th><th>Attended</th><th>Selected</th><th>Verified offers</th></tr></thead>
-    <tbody>
+<section class="hello">
+  <div>
+    <p class="muted">This season, so far</p>
+    <h1 class="big">{{ report.total.verified }} offer{{ 's' if report.total.verified != 1 }} verified this season.</h1>
+    <p class="muted">An offer counts only when its offer letter is recorded. The same count is used for the fee.</p>
+  </div>
+  <button type="button" class="go" data-print>Print for the principal</button>
+</section>
+
+<section class="live-panel" aria-labelledby="seasonH">
+  <h2 id="seasonH">The season in numbers</h2>
+  <ol class="pipe">
+    {% for n, label in season %}<li class="{{ 'pipe-ok' if loop.last else 'pipe-deep' }}"><b>{{ n }}</b><span>{{ label }}</span></li>{% endfor %}
+  </ol>
+</section>
+
+<div class="duo">
+  <section class="card box" aria-labelledby="eachH">
+    <h2 id="eachH">Each drive</h2>
+    <ol class="drives">
       {% for r in report.drives %}
-      <tr><td>{{ r.job }}</td><td class="num">{{ r.drive_date or "–" }}</td>{% for k in ["eligible", "approved", "invited", "registered", "attended", "selected", "verified"] %}<td class="num">{{ r[k] }}</td>{% endfor %}</tr>
-      {% else %}<tr><td colspan="9" class="muted">No confirmed drives yet.</td></tr>{% endfor %}
-    </tbody>
-  </table>
+      <li>
+        <div class="row-head"><span><b>{{ r.job }}</b> <span class="muted small">· {{ "drive " ~ (r.drive_date | date("%-d %b")) if r.drive_date else "no drive date yet" }}</span></span>{% if r.verified %}<span class="pill pill-ok">{{ r.verified }} verified</span>{% elif r.invited %}<span class="pill pill-later">Running</span>{% else %}<span class="pill pill-warn">Not invited yet</span>{% endif %}</div>
+        <dl class="nums">{% for k, label in [("invited", "invited"), ("registered", "registered"), ("selected", "selected"), ("verified", "verified offers")] %}<div><dt>{{ label }}</dt><dd>{{ r[k] }}</dd></div>{% endfor %}</dl>
+        {% if r.invited %}<div class="meter" role="img" aria-label="{{ r.registered }} of {{ r.invited }} registered"><i style="width: {{ (100 * r.registered / r.invited) | round | int }}%"></i></div>{% endif %}
+      </li>
+      {% else %}<li class="muted">No confirmed drives yet.</li>{% endfor %}
+    </ol>
+  </section>
+  <div class="side-stack">
+    <section class="card box" aria-labelledby="lostH">
+      <h2 id="lostH">Where students dropped out</h2>
+      <p class="muted small">Of {{ invited }} invited, across all drives.</p>
+      <ol class="bars">
+        {% for label, n in lost %}<li><span>{{ label }}</span><div class="lost-bar" role="img" aria-label="{{ n }} students"><i style="width: {{ (100 * n / top) | round | int }}%"></i></div><b>{{ n }}</b></li>{% endfor %}
+      </ol>
+      <p class="muted small">Fee due: {% if fees.fee_per_placement or fees.fee_per_student %}₹{{ "{:,}".format(report.total.fee) }}{% else %}not set{% endif %} (FEE_PER_STUDENT, FEE_PER_PLACEMENT{% if fees.first_season_no_yearly_fee %}; first season: no yearly fee{% endif %}). Same numbers as JSON at /api/report.</p>
+    </section>
+    <section class="you" aria-labelledby="auditH">
+      <h2 id="auditH">Free check for a new college</h2>
+      <p class="muted">Upload their student list. The agent checks it against your past drives. Nothing is saved and nobody is messaged.</p>
+      <form class="import-form" data-import="audit" action="/panel/import/audit">
+        <label>Student list <input type="file" name="file" accept=".csv" required></label>
+        <button>Check a student list</button>
+      </form>
+      <p id="importMsg" class="import-msg" role="status"></p>
+    </section>
+  </div>
 </div>
-<dl class="card stats report-total">
-  <div><dt>students</dt><dd>{{ report.total.students }}</dd></div>
-  <div><dt>verified offers</dt><dd>{{ report.total.verified }}</dd></div>
-  <div><dt>fee due</dt><dd>{% if fees.fee_per_placement or fees.fee_per_student %}₹{{ "{:,}".format(report.total.fee) }}{% else %}not set{% endif %}</dd></div>
-</dl>
-<p class="muted small">Fees come from the settings (FEE_PER_STUDENT, FEE_PER_PLACEMENT){% if fees.first_season_no_yearly_fee %}; first season: no yearly fee{% endif %}. Download the same numbers as JSON at /api/report.</p>
-<details class="card">
-  <summary><b>Free readiness audit for a college that has not signed up</b></summary>
-  <form class="import-form" data-import="audit" action="/panel/import/audit">
-    <p class="muted">Same CSV as the student list. It is checked against your past drives. Nothing is saved and nobody is messaged.</p>
-    <label>Student list <input type="file" name="file" accept=".csv" required></label>
-    <button class="go">Run the audit</button>
-  </form>
-  <p id="importMsg" class="import-msg" role="status"></p>
-</details>
 <script src="/static/staff.js" defer></script>
 {% endblock %}

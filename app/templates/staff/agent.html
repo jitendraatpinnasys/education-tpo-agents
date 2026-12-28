@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% import "macros.html" as m with context %}
+{% block title %}Agent{% endblock %}
+{% block main %}
+<section class="hello">
+  <div>
+    <p class="muted">{{ now | date("%A, %-d %B") }}</p>
+    <h1 class="big">{% if needs %}{{ needs | length }} thing{{ 's' if needs | length != 1 }} need{{ 's' if needs | length == 1 }} you. The agent is on the rest.{% else %}Nothing needs you. The agent is on it.{% endif %}</h1>
+  </div>
+</section>
+
+<div class="duo duo-fill">
+  <section class="live-panel" aria-labelledby="nowH">
+    {% if doing %}
+    <p class="now-tag">{% if doing.live %}<i class="dot" aria-hidden="true"></i>Doing now{% else %}Last piece of work{% endif %} · started {{ doing.run.started_at | date("%-d %b, %H:%M") }}</p>
+    <h2 id="nowH">{{ doing.title }}</h2>
+    <ol class="now-steps">
+      {% for st in doing.steps %}<li class="ns-{{ st.state }}">{{ m.mark(st.state) }}<span>{{ st.text }}</span></li>{% endfor %}
+    </ol>
+    {% else %}
+    <h2 id="nowH">Waiting for the first job mail</h2>
+    <p class="now-quiet">The agent checks the placement inbox every 15 minutes. Import the student list on the Students tab first.</p>
+    {% endif %}
+  </section>
+
+  <section class="you" aria-labelledby="youH">
+    <h2 id="youH">Needs you</h2>
+    {% if needs %}{% set i = needs[0] %}
+    <p class="you-tag tone-{{ i.tone }}">{{ i.tag }}</p>
+    <p class="you-title">{{ i.title }}</p>
+    <p class="muted">{{ i.line }}</p>
+    <div class="actions"><a class="button go" href="{{ i.href }}">{{ i.button }}</a>{% if needs | length > 1 %}<a href="/panel/today">{{ needs | length - 1 }} more</a>{% endif %}</div>
+    {% else %}
+    <p class="muted">Nothing right now. Jobs to check and lists to approve show here.</p>
+    {% endif %}
+  </section>
+</div>
+
+{% if focus %}
+<section class="card drive-strip" aria-labelledby="pipeH">
+  <div class="row-head">
+    <h2 id="pipeH"><a href="/panel/drives/{{ focus.id }}">{{ focus.company }}</a> drive: where every student is</h2>
+    {% if silent %}<p class="warn-line">{{ silent }} ha{{ 've' if silent != 1 else 's' }} not replied: the agent keeps reminding</p>{% endif %}
+  </div>
+  <ol class="pipe">
+    {% for p in pipe %}<li class="pipe-{{ p.tone or 'dark' }}"><b>{{ p.n }}</b><span>{{ p.label }}</span></li>{% endfor %}
+  </ol>
+</section>
+{% endif %}
+
+<div class="duo duo-rev">
+  <section class="card box" aria-labelledby="nextH">
+    <h2 id="nextH">Coming up</h2>
+    <p class="muted small">Planned by the agent. Nothing here needs you.</p>
+    <ol class="plan">
+      {% for u in plan %}<li><span class="plan-when">{{ u.when }}</span><span><b>{{ u.what }}</b><br><span class="muted small">{{ u.job }}</span></span></li>
+      {% else %}<li class="muted">Nothing planned yet. Plans start when a drive is running.</li>{% endfor %}
+    </ol>
+  </section>
+  <section aria-labelledby="whyH" class="why-col">
+    <h2 id="whyH">Decisions today, and why</h2>
+    <div class="why-grid">
+      {% for d in decisions %}
+      <article class="why">
+        <p><span class="pill pill-{{ d.tone }}">{{ d.tag }}</span></p>
+        <h3>{{ d.who }}</h3>
+        <p><b>Why:</b> {{ d.why }}</p>
+      </article>
+      {% else %}<p class="card muted">No decisions yet today.</p>{% endfor %}
+    </div>
+  </section>
+</div>
+
+<p><a href="/panel/agent">See every step the agent took</a></p>
+{{ m.test_mode() }}
+{% endblock %}

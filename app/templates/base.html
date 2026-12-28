@@ -3,23 +3,26 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{% block title %}Today{% endblock %} · Placement Cell</title>
+<title>{% block title %}Agent{% endblock %} · Placement Agent</title>
+<link rel="icon" href="/static/logo.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Noto+Sans+Devanagari:wght@400;600&display=swap">
 <link rel="stylesheet" href="/static/panel.css">
 </head>
 <body>
-{% set section = {"flow": "agent", "tools": "agent", "activity": "agent", "logs": "agent", "drive": "drives", "student": "students", "job": "mails"}.get(view, view) %}
+{% set section = {"student": "students", "report": "report"}.get(view, "students" if view == "students" else "agent") %}
 <header class="top">
   <div class="bar">
-    <p class="brand">Placement Cell</p>
+    <a class="brand" href="/panel"><img src="/static/logo.svg" width="36" height="36" alt="">Placement Agent</a>
     <nav class="tabs" aria-label="Main">
-      {% for key, label, href in [("automation", "Live workflows", "/panel"), ("today", "Needs you", "/panel/today"), ("drives", "Drives", "/panel/drives"), ("students", "Students", "/panel/students"), ("mails", "Job mails", "/panel/mails"), ("report", "Reports", "/panel/report"), ("agent", "Agent details", "/panel/agent")] %}
+      {% for key, label, href in [("agent", "Agent", "/panel"), ("students", "Students", "/panel/students"), ("report", "Reports", "/panel/report")] %}
       <a href="{{ href }}" class="{{ 'on' if section == key }}"{% if section == key %} aria-current="page"{% endif %}>{{ label }}</a>
       {% endfor %}
     </nav>
     <p class="agent-on"><i class="dot" aria-hidden="true"></i>{{ agent_status() }}</p>
   </div>
 </header>
-{% if section == "agent" %}
+{% if view in ("flow", "activity", "tools", "logs") %}
 <div class="subbar">
   <nav class="filters" aria-label="Agent details">
     {% for v, label, href in [("flow", "Live flow", "/panel/agent"), ("activity", "Activity", "/panel/agent/activity"), ("tools", "Tools", "/panel/agent/tools"), ("logs", "Logs", "/panel/agent/logs")] %}

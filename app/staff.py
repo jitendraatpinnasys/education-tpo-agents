@@ -17,7 +17,7 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app import demo, mail
+from app import demo
 from app.agent import tools as t
 from app.agent.registry import TOOLS, Run
 from app.config import settings
@@ -350,7 +350,11 @@ def coming_up(j: Job, today: date) -> list[dict]:
         ] += 0
         plan[(j.drive_date - timedelta(days=1), "drive reminder: venue, time, two copies of resume")] += 0
     return [
-        {"when": _day(d), "what": f"{n} {what.format(s='' if n == 1 else 's')}" if n else what[0].upper() + what[1:]}
+        {
+            "when": _day(d),
+            "sort": d,
+            "what": f"{n} {what.format(s='' if n == 1 else 's')}" if n else what[0].upper() + what[1:],
+        }
         for (d, what), n in sorted(plan.items())
         if d >= today
     ][:6]
@@ -380,16 +384,91 @@ def drive(jid: int, request: Request, db: Session = Depends(get_db)):
 # ---------- Students ----------
 
 
+def _current(st: Student) -> Application | None:
+    """The student's drive that matters now: the latest one staff approved them for."""
+    apps = [a for a in st.applications if a.decision == "approved"]
+    return max(apps, key=lambda a: a.id) if apps else None
+
+
+def student_card(st: Student) -> dict:
+    """One student in plain words: where they are, how ready the profile is, and what the agent does next."""
+    cfg, a = settings(), _current(st)
+    prof = (st.profile or {}).get("completeness") or 0
+    if st.cgpa is None:
+        status, tone, nxt = "CGPA missing", "later", "Needs a CGPA before any drive can include them."
+    elif not a:
+        status, tone, nxt = "Not in a drive", "later", "Waits for the next job that fits."
+    elif a.offer_verified:
+        status, tone, nxt = f"Placed · {a.job.company}", "ok", "Nothing more. Done."
+    elif a.status == "invited" and a.mentor_alerted_at:
+        status, tone = f"Not replied · {a.reminders} reminders", "bad"
+        nxt = f"{st.mentor_name or 'Their mentor'} was asked to call."
+    elif a.status in ("invited", "suggested"):
+        status, tone = f"Invited · {a.job.company}", "warn"
+        nxt = f"Reminder every {cfg.reminder_every_days} days until they reply."
+    elif a.status in GOING:
+        status, tone = f"{a.status.capitalize()} · {a.job.company}", "ok"
+        nxt = (
+            f"Practice sets until the drive on {_day(a.job.drive_date)}."
+            if a.job.drive_date and a.status == "registered"
+            else "Waits for the drive results."
+        )
+    else:
+        status, tone, nxt = f"{a.status.capitalize()} · {a.job.company}", "later", "Waits for the next job that fits."
+    return {
+        "s": st,
+        "initials": "".join(w[0] for w in st.name.split()[:2]).upper(),
+        "profile": prof,
+        "status": status,
+        "tone": tone,
+        "next": nxt,
+    }
+
+
+def needs_person(cards: list[dict]) -> list[dict]:
+    """Students the agent cannot move on its own, each with the reason."""
+    out = []
+    for c in cards:
+        st = c["s"]
+        if c["tone"] == "bad":
+            out.append({**c, "why": "Silent after every reminder, so a person has to call.", "do": c["next"]})
+        elif st.cgpa is None:
+            out.append(
+                {**c, "why": "The CGPA is missing, so no drive can include them.", "do": "Add it to the student list."}
+            )
+        elif not st.resume_text:
+            out.append({**c, "why": f"No resume, so the profile is {c['profile']}%.", "do": "Ask them for a resume."})
+    return out[:5]
+
+
+FILTERS = {
+    "all": ("All", lambda c: True),
+    "drive": ("In a drive", lambda c: c["tone"] in ("ok", "warn", "bad") and not c["status"].startswith("Placed")),
+    "silent": ("Not replied", lambda c: c["tone"] in ("warn", "bad")),
+    "low": ("Profile under 50%", lambda c: c["profile"] < 50),
+    "placed": ("Placed", lambda c: c["status"].startswith("Placed")),
+}
+
+
 @screens.get("/students")
-def students(request: Request, q: str = "", branch: str = "", db: Session = Depends(get_db)):
+def students(request: Request, q: str = "", show_only: str = "all", db: Session = Depends(get_db)):
     query = select(Student).order_by(Student.name)
     if q:
         query = query.where(or_(Student.name.ilike(f"%{q}%"), Student.roll.ilike(f"%{q}%")))
-    if branch:
-        query = query.where(Student.branch == branch)
-    rows = db.scalars(query.limit(300)).all()
-    branches = sorted({b for b in db.scalars(select(Student.branch)) if b})
-    return show(request, "students", rows=rows, q=q, branch=branch, branches=branches)
+    cards = [student_card(st) for st in db.scalars(query.limit(300))]
+    counts = {k: sum(map(f, cards)) for k, (_, f) in FILTERS.items()}
+    keep = FILTERS.get(show_only, FILTERS["all"])[1]
+    return show(
+        request,
+        "students",
+        cards=[c for c in cards if keep(c)],
+        counts=counts,
+        ready=sum(c["profile"] >= 70 for c in cards),
+        filters=[(k, label) for k, (label, _) in FILTERS.items()],
+        show_only=show_only,
+        q=q,
+        needs=needs_person(cards),
+    )
 
 
 _QUOTE = re.compile(r"“(.+?)”", re.S)
@@ -458,132 +537,132 @@ def student(sid: int, request: Request, db: Session = Depends(get_db)):
 @screens.get("/report")
 def report(request: Request, db: Session = Depends(get_db)):
     out = TOOLS["report_builder"].fn(db)[0]  # reading the report changes nothing, so it is not logged
-    return show(request, "report", report=out, fees=settings())
+    rows = out["drives"]
+    season = [
+        (len(rows), "Confirmed jobs"),
+        (sum(r["invited"] for r in rows), "Invited"),
+        (sum(r["registered"] for r in rows), "Registered"),
+        (sum(r["selected"] for r in rows), "Selected"),
+        (out["total"]["verified"], "Verified offers"),
+    ]
+    st = Counter(a.status for a in db.scalars(select(Application).where(Application.decision == "approved")))
+    lost = [
+        ("Did not reply", st["invited"]),
+        ("Said no", st["declined"]),
+        ("Absent on the day", st["absent"]),
+        ("Not selected", st["rejected"]),
+    ]
+    top = max([n for _, n in lost] + [1])
+    return show(request, "report", report=out, fees=settings(), season=season, lost=lost, top=top, invited=season[1][0])
 
 
-# ---------- Automation: what starts the agent, with live numbers ----------
+# ---------- Agent: doing now, needs you, the drive, coming up, decisions and why ----------
+
+QUIET_RUNS = ("Test day", "Staff reminder", "Report exported", "Routine")
+TITLES = {
+    "Job mail received": "Reading a job mail from {job}",
+    "Job description received": "Reading a job from {job}",
+    "Daily check": "Daily check for {student}",
+    "Student reply": "Reading a reply from {student}",
+    "Invitation": "Inviting {student} to {job}",
+    "Drive results": "Recording the results of {job}",
+    "Student list imported": "Reading the student list",
+    "Readiness audit": "Running a readiness check",
+    "Job corrected": "Staff corrected {job}",
+}
+DECISION_TAGS = {
+    "Job mail received": ("Read a job", "warn"),
+    "Job description received": ("Read a job", "warn"),
+    "Daily check": ("Follow-up", "ok"),
+    "Student reply": ("Answered a student", "ok"),
+    "Invitation": ("Invitation", "ok"),
+    "Drive results": ("Results", "ok"),
+}
 
 
-def _runs(db: Session, triggers: tuple[str, ...], since: datetime) -> tuple[AgentRun | None, int]:
-    """The latest run of these workflows, and how many started since `since`."""
-    q = select(AgentRun).where(AgentRun.trigger.in_(triggers))
-    last = db.scalar(q.order_by(AgentRun.id.desc()))
-    return last, len(db.scalars(q.where(AgentRun.started_at >= since)).all())
+def _title(r: AgentRun) -> str:
+    return TITLES.get(r.trigger, r.trigger).format(
+        job=r.job.company if r.job else "a job", student=r.application.student.name if r.application else "a student"
+    )
 
 
-def _when(r: AgentRun | None, today: date) -> str:
+def _short(text: str) -> str:
+    """One line, short enough to read at a glance; "Next step: x. Why: y" reads as "Chose x: y"."""
+    text = re.sub(r"^Next step: ([\w ]+)\. Why: ", r"Chose \1: ", text.split("\n")[0])
+    return text if len(text) <= 110 else text[:107].rstrip() + "…"
+
+
+def doing_now(runs: list[AgentRun]) -> dict | None:
+    """The latest real piece of work, step by step: done steps, the one running, and what comes next."""
+    r = next((r for r in runs if r.trigger not in QUIET_RUNS), None)
     if not r:
-        return "not run yet"
-    return f"{r.started_at:%H:%M}" if r.started_at.date() == today else f"{_day(r.started_at)}, {r.started_at:%H:%M}"
+        return None
+    steps = [
+        {"text": _short(st.get("output") or st["text"] if st["type"] == "call" else st["text"]), "state": "done"}
+        for st in r.steps
+        if st["type"] in ("see", "think", "call", "block", "done")
+    ][-5:]
+    if r.status == "running" and steps:
+        steps[-1]["state"] = "now"
+    if r.status == "waiting":
+        steps.append({"text": "Then: waits for you", "state": "later"})
+    return {"run": r, "title": _title(r), "steps": steps, "live": r.status in ("running", "waiting")}
 
 
-def workflows(db: Session, now: datetime) -> list[dict]:
-    """The five workflows, read from the agent's own record: what starts each, the last time and today's count."""
-    cfg, today = settings(), now.date()
-    start = datetime.combine(today, time())
-    waiting = Counter(r.pending["kind"] for r in db.scalars(select(AgentRun).where(AgentRun.status == "waiting")))
-    inbox = {"imap": cfg.imap_user or "IMAP_USER is not set", "folder": "test inbox folder"}.get(mail.mode())
-    routine, _ = _runs(db, ("Routine",), start)
-    jobs_last, jobs_today = _runs(db, ("Job mail received", "Job description received"), start)
-    check_last, checks = _runs(db, ("Daily check",), start)
-    reply_last, replies = _runs(db, ("Student reply",), start)
-    result_last, _ = _runs(db, ("Drive results",), start)
-    done = select(AgentRun.job_id).where(AgentRun.trigger == "Drive results", AgentRun.job_id.is_not(None))
-    due = db.scalars(
-        select(Job.company).where(Job.status == "confirmed", Job.drive_date < today, Job.id.not_in(done))
-    ).all()
+def pipeline(j: Job) -> list[dict]:
+    """Where every student of one drive is, from first check to drive day."""
+    apps = j.applications
+    going = [a for a in apps if a.decision == "approved" and a.status in GOING]
     return [
-        {
-            "kind": "auto",
-            "starts": "New mail in the placement inbox",
-            "how": f"Every 15 minutes, read only: {inbox}" if inbox else "Mail is off (MAIL_MODE=off)",
-            "live": f"Last check: {_when(routine, today)} · {jobs_today} job{'s' if jobs_today != 1 else ''} today",
-            "does": "Reads the mail and its PDF or Word file, picks out the job and checks the company",
-            "tools": ("mail_reader", "jd_reader", "company_intel"),
-            "end": "Stops for you",
-            "end_line": "Confirm the job, or mark it fake",
-            "waiting": waiting["confirm_job"],
-            "last": jobs_last,
-        },
-        {
-            "kind": "you",
-            "starts": "You confirm a job",
-            "how": "On Today or Job mails, after reading what the agent understood.",
-            "live": f"{waiting['confirm_job']} job{'s' if waiting['confirm_job'] != 1 else ''} to check",
-            "does": "Checks every student against the rules and lists who fits, with the reason for each",
-            "tools": ("eligibility", "matcher", "shortlist"),
-            "end": "Stops for you",
-            "end_line": "Approve who is invited. Nobody is messaged before this",
-            "waiting": waiting["shortlist"],
-            "last": None,
-        },
-        {
-            "kind": "time",
-            "starts": "Once a day for each student",
-            "how": f"Every approved student in a running drive. "
-            f"Never {cfg.quiet_from_hour}:00 to {cfg.quiet_until_hour}:00.",
-            "live": f"Last: {_when(check_last, today)} · {checks} checked today",
-            "does": "Picks one step per student: a reminder, a practice set, a mock interview, "
-            "a drive reminder or a mentor call",
-            "tools": ("follow_up", "prep_coach", "mock_interview", "drive_reminder", "mentor_alert"),
-            "end": "Runs on its own",
-            "end_line": f"At most {cfg.reminder_max} reminders to a student",
-            "waiting": 0,
-            "last": check_last,
-        },
-        {
-            "kind": "auto",
-            "starts": "A student replies on WhatsApp",
-            "how": "Arrives the moment it is sent.",
-            "live": f"Last: {_when(reply_last, today)} · {replies} repl{'ies' if replies != 1 else 'y'} today",
-            "does": "Reads the reply: yes, no, a question, or practice answers",
-            "tools": ("reply_reader", "practice_checker", "whatsapp"),
-            "only": ("Student reply",),
-            "end": "Ends on its own",
-            "end_line": "Registers them, answers or marks; asks staff when unsure",
-            "waiting": 0,
-            "last": reply_last,
-        },
-        {
-            "kind": "you",
-            "starts": "You upload the results",
-            "how": "A CSV after the drive, with offer letters.",
-            "live": f"Waiting: {', '.join(due)}" if due else f"Last: {_when(result_last, today)}",
-            "does": "Records each result; an offer counts only with its letter",
-            "tools": ("outcome_recorder", "offer_verifier"),
-            "end": "Ends on its own",
-            "end_line": "The report updates; students not selected get a kind note",
-            "waiting": len(due),
-            "last": result_last,
-        },
+        {"n": len(apps), "label": "Checked"},
+        {"n": sum(a.eligible == "yes" for a in apps), "label": "Can apply"},
+        {"n": drive_counts(j)["invited"], "label": "Invited"},
+        {"n": len(going), "label": "Registered"},
+        {"n": sum(bool(a.scores) for a in going), "label": "Practising", "tone": "ok"},
+        {"n": _day(j.drive_date) if j.drive_date else "Not set", "label": "Drive day", "tone": "later"},
     ]
 
 
-def _light(flows: list[dict], runs: list[AgentRun]) -> None:
-    """For each workflow: its latest run that used one of its tools (those tools are lit), and for every tool
-    what it said the last time it ran, so a tool that was not needed this time still shows its last result."""
-    for f in flows:
-        mine = [r for r in runs if not f.get("only") or r.trigger in f["only"]]
-        calls = [(r, st) for r in mine for st in r.steps if st["type"] == "call" and st["tool"] in f["tools"]]
-        f["run"] = calls[0][0] if calls else None
-        last = {}
-        for r, st in calls:
-            last.setdefault(st["tool"], (r, st))
-        f["chips"] = [
-            {
-                "name": TOOLS[tid].name,
-                "lit": tid in last and last[tid][0] is f["run"],
-                "result": (last[tid][1].get("output") or last[tid][1]["text"])[:70] if tid in last else "",
-                "level": last[tid][1]["level"] if tid in last else "",
-            }
-            for tid in f["tools"]
+def decisions(runs: list[AgentRun], since: datetime) -> list[dict]:
+    """Today's choices the agent made on its own, each with the reason it wrote down."""
+    out = []
+    for r in runs:
+        if r.started_at < since or r.trigger not in DECISION_TAGS:
+            continue
+        # The reason it wrote down; a daily check keeps it in what its tool said.
+        why = [st["text"] for st in r.steps if st["type"] == "think"] or [
+            st["output"] for st in r.steps if st["type"] == "call" and st.get("output")
         ]
+        if why:
+            tag, tone = DECISION_TAGS[r.trigger]
+            out.append({"tag": tag, "tone": tone, "who": who(r), "why": _short(why[-1]), "run": r})
+        if len(out) == 4:
+            break
+    return out
 
 
 @screens.get("")
-def automation(request: Request, db: Session = Depends(get_db)):
-    """The landing page: the five workflows drawn live from the agent's own record."""
+def agent(request: Request, db: Session = Depends(get_db)):
+    """The landing page: what the agent is doing now, what needs you, and why it decided what it did."""
     now = demo.agent_now(db)
-    flows = workflows(db, now)
-    _light(flows, recent_runs(db, 300))
-    return show(request, "automation", flows=flows, day=agent_day(db, now), now=now)
+    runs = recent_runs(db, 300)
+    drives = db.scalars(select(Job).where(Job.status == "confirmed").order_by(Job.drive_date)).all()
+    upcoming = [j for j in drives if not j.drive_date or j.drive_date >= now.date()]
+    focus = upcoming[0] if upcoming else None
+    plan = sorted(
+        ({**u, "job": j.company} for j in upcoming for u in coming_up(j, now.date())),
+        key=lambda u: u["sort"],
+    )[:5]
+    needs = needs_you(db)
+    return show(
+        request,
+        "agent",
+        now=now,
+        doing=doing_now(runs),
+        needs=needs,
+        focus=focus,
+        pipe=pipeline(focus) if focus else [],
+        silent=drive_counts(focus)["not_replied"] if focus else 0,
+        plan=plan,
+        decisions=decisions(runs, datetime.combine(now.date(), time())),
+    )

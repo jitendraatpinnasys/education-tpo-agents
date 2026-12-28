@@ -480,7 +480,11 @@ PLAIN = {
         f"{f['name']}, thank you for going to the {f['company']} drive. Which questions were asked in each round "
         "(aptitude, technical, HR)? Write the ones you remember. Your juniors will practise with them."
     ),
-    "thanks_questions": lambda f: f"Thank you! {f['saved']} question(s) saved for the next {f['company']} drive.",
+    "thanks_questions": lambda f: (
+        f"Thank you! {f['saved']} question{'s' if f['saved'] != 1 else ''} saved for the next {f['company']} drive."
+        if f["saved"]
+        else f"Thank you! We already have these questions for the next {f['company']} drive."
+    ),
     "refuse": lambda f: "Sorry, eligibility and lists are decided by the placement officer. They can help you.",
     "care": lambda f: "Thank you for telling us. A mentor will contact you today.",
 }

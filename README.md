@@ -56,6 +56,12 @@ yesterday and drives whose results are not uploaded.
    keeps the student's own words, refuses any question that is not in the message, and saves them to the
    company. Staff can add more on the company profile (`/panel/companies/{id}`). At that company's next drive,
    *Prep coach* adds two of its questions to each practice set and *Mock interview* asks one of them first.
+   **Approval mode or auto mode.** By default the agent asks staff twice: to confirm each job and to approve
+   each list. On the Agent tab staff can switch to auto mode: a job with no warning and no missing fact is
+   confirmed by the agent, and a list where every student's facts are known is approved by it (only the
+   eligible students are invited), each time with its reason in the record. Warnings (fees, free-mail
+   senders, repeats, a bond), missing facts and offer letters always come to a person. The choice is kept in
+   `MODE_FILE` (default `var/agent_mode.json`); `AUTO_MODE` sets the starting value.
 9. *Report builder* counts each drive from saved records; the same verified count is used for the fee.
 10. **Free readiness audit** (before a college signs up): the same student CSV, checked against past
     drives. Nothing is saved and nobody is messaged.

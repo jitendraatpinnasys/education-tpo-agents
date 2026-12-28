@@ -7,6 +7,11 @@
     <p class="muted">{{ now | date("%A, %-d %B") }}</p>
     <h1 class="big">{% if needs %}{{ needs | length }} thing{{ 's' if needs | length != 1 }} need{{ 's' if needs | length == 1 }} you. The agent is on the rest.{% else %}Nothing needs you. The agent is on it.{% endif %}</h1>
   </div>
+  <form method="post" action="/panel/mode" class="mode mode-{{ 'auto' if mode.auto else 'ask' }}">
+    <p><b>{{ "Auto mode" if mode.auto else "Approval mode" }}</b><br><span class="small">{% if mode.auto %}Clear jobs and lists go ahead by themselves; you are told why. Warnings, missing facts and offers still come to you.{% else %}The agent asks you before each job and each list.{% endif %}{% if mode.by %} Set by {{ mode.by }}, {{ mode.at[:10] }}.{% endif %}</span></p>
+    <input type="hidden" name="auto" value="{{ 'off' if mode.auto else 'on' }}">
+    <button>{{ "Ask me first again" if mode.auto else "Switch to auto mode" }}</button>
+  </form>
 </section>
 
 <div class="duo duo-fill">

@@ -30,6 +30,7 @@ def s(monkeypatch, tmp_path):
     monkeypatch.setenv("DEMO_MODE", "true")
     monkeypatch.setenv("MAIL_MODE", "folder")  # never the real inbox of whoever runs the tests
     monkeypatch.setenv("MAIL_FOLDER", str(tmp_path / "inbox"))
+    monkeypatch.setenv("MODE_FILE", str(tmp_path / "mode.json"))
     settings.cache_clear()
     engine = db.init(f"sqlite:///{tmp_path}/t.db")
     Base.metadata.create_all(engine)
@@ -358,3 +359,39 @@ def test_company_profile_shows_and_takes_questions(s):
     )
     assert r.status_code == 200 and "Reverse a linked list" in r.text and "Added by staff" in r.text
     assert "Questions it asked" in client.get(f"/panel/companies/{c.id}", headers=auth).text
+
+
+def clean_job(name: str) -> str:
+    """The sample job from another company and without its bond: nothing in it needs a person."""
+    text = demo.jd_text(START.date()).replace("Nova Softech Pvt Ltd", name)
+    return text.replace("Service agreement of 1 year.\n", "")
+
+
+def test_auto_mode_is_off_until_staff_switch_it_on(s):
+    assert loop.auto_mode()["auto"] is False
+    run = loop.new_job(s, clean_job("Kestrel Labs"), {}, START)
+    assert run.status == "waiting" and run.job.status == "draft"
+
+
+def test_auto_mode_decides_clear_cases_and_brings_exceptions_to_staff(s):
+    loop.set_auto_mode(True, "staff", START)
+    run = loop.new_job(s, clean_job("Kestrel Labs"), {}, START)
+    assert run.job.status == "confirmed" and run.pending["kind"] == "shortlist"  # some CGPAs are unknown
+    assert any("facts missing" in st["text"] for st in run.steps)
+    for st in s.scalars(select(Student).where(Student.cgpa.is_(None) | Student.active_backlogs.is_(None))):
+        st.cgpa, st.active_backlogs = st.cgpa or 7.0, st.active_backlogs or 0
+    run = loop.new_job(s, clean_job("Orbit Tech"), {}, START)
+    apps = run.job.applications
+    assert run.status == "done" and {a.decided_by for a in apps if a.decision == "approved"} == {loop.AUTO}
+    assert all(a.eligible == "yes" for a in apps if a.decision == "approved")
+    assert any(a.status == "invited" for a in apps)
+    nova = waiting(s)  # the Nova Softech job has a bond: a person still decides it
+    assert nova.job.company == "Nova Softech Pvt Ltd" and nova.status == "waiting"
+
+
+def test_staff_switch_the_mode_on_the_agent_tab(s):
+    client = TestClient(__import__("app.main", fromlist=["app"]).app)
+    auth = {"Authorization": "Basic " + base64.b64encode(b"staff:pw").decode()}
+    assert "Switch to auto mode" in client.get("/panel", headers=auth).text
+    page = client.post("/panel/mode", headers=auth, data={"auto": "on"})
+    assert "Auto mode" in page.text and "Ask me first again" in page.text and loop.auto_mode()["by"] == "staff"

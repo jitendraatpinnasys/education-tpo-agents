@@ -261,6 +261,9 @@ a.danger { border-color: #e3a99b; color: var(--red); }
 /* ---------- the three tabs: Agent, Students, Reports ---------- */
 .duo { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 24px; }
 .duo-fill { align-items: stretch; }
+.mode { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; max-width: 520px; padding: 14px 18px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); }
+.mode p { flex: 1 1 260px; }
+.mode-auto { border-color: #a9d3c4; background: var(--teal-t); }
 .box { display: grid; align-content: start; gap: 12px; }
 .duo > :first-child { flex: 2 1 560px; }
 .duo > :last-child { flex: 1 1 320px; }

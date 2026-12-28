@@ -62,6 +62,10 @@ class Settings(BaseSettings):
     # Shows "Play next day" on the flow page so a whole drive can be tested in minutes, with sample
     # students replying. Never turn this on with real students.
     demo_mode: bool = False
+    # Auto mode: the agent confirms clear jobs and approves clear lists itself, and staff are only told. Off
+    # (approval mode) until a college trusts it. Staff switch it on the Agent tab; that choice is kept here.
+    auto_mode: bool = False
+    mode_file: str = "var/agent_mode.json"
 
     # Agent rules, kept here so a college can change them without code.
     reminder_max: int = 3  # reminders to a student who has not replied to an invitation

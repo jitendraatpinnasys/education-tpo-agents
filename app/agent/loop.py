@@ -6,7 +6,9 @@ is written. The code here decides what may happen at all: who must approve, whic
 state, and what is saved. Every step is written to the run.
 """
 
+import json
 from datetime import date, datetime, timedelta
+from pathlib import Path
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -14,6 +16,7 @@ from sqlalchemy.orm import Session
 from app.agent import intel  # noqa: F401  (registers the intelligence tools)
 from app.agent import tools as t
 from app.agent.registry import Run, tool
+from app.config import settings
 from app.models import AgentRun, Application, Job, Student
 
 
@@ -31,6 +34,7 @@ def _agent_definition():  # the agent is the code below; this registers its defi
 
 
 ACTIVE = ("invited", "registered")
+AUTO = "the agent (auto mode)"
 SAT_THE_DRIVE = ("attended", "shortlisted", "rejected", "selected", "offer")
 
 
@@ -90,6 +94,7 @@ def new_job(
     run.wait(
         {"tool": "jd_reader", "kind": "confirm_job", "job_id": job.id}, "Waiting for the officer to confirm the job"
     )
+    _auto_confirm(db, run, job)
     db.commit()
     return run.row
 
@@ -99,6 +104,7 @@ def match_job(db: Session, run: Run, job: Job):
     run.call("matcher", f"Skills wanted: {', '.join(job.criteria.get('skills') or []) or 'none listed'}", job, apps)
     pending = run.call("shortlist", "Suggested list to the officer", job, apps)
     run.wait(pending, "Waiting for the placement officer to approve the list")
+    _auto_approve(db, run, job)
 
 
 def decide(
@@ -154,6 +160,51 @@ def invite(db: Session, a: Application, now: datetime):
     else:
         run.finish("Not sent yet; the daily check tries again")
     a.last_check_at = now
+
+
+# ---------- auto mode ----------
+
+
+def auto_mode() -> dict:
+    """Whether the agent may decide jobs and lists itself; staff switch it on the Agent tab."""
+    try:
+        return json.loads(Path(settings().mode_file).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {"auto": settings().auto_mode, "by": None, "at": None}
+
+
+def set_auto_mode(on: bool, by: str, now: datetime) -> dict:
+    path = Path(settings().mode_file)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    mode = {"auto": on, "by": by, "at": now.isoformat(timespec="minutes")}
+    path.write_text(json.dumps(mode), encoding="utf-8")
+    return mode
+
+
+def _auto_confirm(db: Session, run: Run, job: Job) -> bool:
+    """Auto mode confirms a job only when there is nothing a person should look at."""
+    if not auto_mode()["auto"]:
+        return False
+    if job.missing or (job.intel or {}).get("flags") or not (job.drive_date and job.deadline):
+        run.think("Auto mode is on, but this job has a warning or a missing fact, so a person decides.")
+        return False
+    run.think("Auto mode: the job is complete and has no warnings, so the agent confirms it and tells staff.")
+    decide(db, run.row, True, AUTO, run.now)
+    return True
+
+
+def _auto_approve(db: Session, run: Run, job: Job) -> bool:
+    """Auto mode invites the eligible students only when no student's facts are missing."""
+    if not auto_mode()["auto"]:
+        return False
+    unknown = [a for a in job.applications if a.eligible == "unknown"]
+    if unknown:
+        run.think(f"Auto mode is on, but {len(unknown)} students have facts missing, so a person decides the list.")
+        return False
+    n = sum(a.eligible == "yes" for a in job.applications)
+    run.think(f"Auto mode: every student's facts are known; the agent invites the {n} who meet the rules.")
+    decide(db, run.row, True, AUTO, run.now)
+    return True
 
 
 # ---------- every day ----------

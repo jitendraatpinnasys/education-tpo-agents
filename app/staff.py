@@ -18,6 +18,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app import demo
+from app.agent import loop
 from app.agent import tools as t
 from app.agent.registry import TOOLS, Run
 from app.config import settings
@@ -665,7 +666,15 @@ def agent(request: Request, db: Session = Depends(get_db)):
         silent=drive_counts(focus)["not_replied"] if focus else 0,
         plan=plan,
         decisions=decisions(runs, datetime.combine(now.date(), time())),
+        mode=loop.auto_mode(),
     )
+
+
+@screens.post("/mode")
+def switch_mode(auto: str = Form(...), db: Session = Depends(get_db), by: str = Depends(staff)):
+    """Staff choose: the agent asks before each job and list (approval mode), or decides clear ones itself."""
+    loop.set_auto_mode(auto == "on", by, demo.agent_now(db))
+    return RedirectResponse("/panel", status_code=303)
 
 
 # ---------- one company: its profile here and the questions it asked ----------
